@@ -1,6 +1,7 @@
 """找出「這次才出現、而且你可能符合」的公告，印出通知內容（沒有輸出代表不用通知）。
 
 用法：python scraper/notify.py 舊資料夾 新資料夾
+      python scraper/notify.py --soon 資料夾   （列出「還剩 3 天／1 天截止」而你可能符合的公告）
       python scraper/notify.py --check   （只回報 NUTN_PROFILE 有沒有設好，給測試信使用）
 條件放在環境變數 NUTN_PROFILE（GitHub 的私密設定），格式：
   {"city":"新竹市","dept":"資訊工程學系","gpa":80,"conduct":85,"low":false,"ind":false,"unsure":true}
@@ -10,7 +11,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -102,6 +103,21 @@ def build(old_dir, new_dir, profile, ns, today):
     return "\n".join(lines)
 
 
+def build_soon(new_dir, profile, ns, today, offsets=(3, 1)):
+    """還剩 3 天或 1 天截止、而且你可能符合的公告。每則最多提醒兩次，不需要記錄狀態。"""
+    due = {(date.fromisoformat(today) + timedelta(days=n)).isoformat(): n for n in offsets}
+    lines = []
+    for item in read_items(new_dir, "scholarships.json") or []:
+        left = due.get(item.get("deadline_iso"))
+        if left and match_nutn(item, profile, ns) != "不符合":
+            lines.append(f"{line(item['title'], item['url'], match_nutn(item, profile, ns), item['deadline_iso'])}（還剩 {left} 天）")
+    for item in read_items(new_dir, "external.json") or []:
+        left = due.get(item.get("deadline_iso"))
+        if left and item["category"] == "scholar" and match_external(item, profile) != "不符合":
+            lines.append(f"{line(item['title'], item['url'], match_external(item, profile), item['deadline_iso'])}（還剩 {left} 天）")
+    return "\n".join(lines)
+
+
 def parse_profile(raw):
     """格式不對回傳 None（不印出內容，避免個人條件出現在公開紀錄）。"""
     try:
@@ -127,6 +143,14 @@ def main():
         return
     if not raw:
         print("尚未設定 NUTN_PROFILE，略過通知", file=sys.stderr)
+        return
+    if sys.argv[1:2] == ["--soon"]:
+        profile = parse_profile(raw)
+        if profile is None:
+            sys.exit("NUTN_PROFILE 格式不正確（需要 city、gpa、conduct）")
+        body = build_soon(sys.argv[2], profile, load_rules(), datetime.now(TW).strftime("%Y-%m-%d"))
+        if body:
+            print(body)
         return
     profile = parse_profile(raw)
     if profile is None:

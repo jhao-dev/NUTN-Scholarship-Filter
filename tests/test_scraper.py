@@ -4,7 +4,7 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +35,8 @@ class Residency(unittest.TestCase):
 
 class Notices(unittest.TestCase):
     def test_notice_excluded(self):
-        for title in ["財政查核結果通知", "獎學金說明會", "115-1 就學貸款公告"]:
+        for title in ["財政查核結果通知", "獎學金說明會", "115-1 就學貸款公告",
+                      "「勞動部失業勞工在學子女生活扶助金」自115學年度起可併同申請，請符合資格學生留意申請權益"]:
             self.assertTrue(scrape.is_notice_only(obj(title=title)), title)
 
     def test_scholarship_kept(self):
@@ -143,6 +144,22 @@ class Notify(unittest.TestCase):
         self.assertNotIn("公告3", body)
         self.assertNotIn("@", body)
         self.assertNotIn("新竹", body)
+
+    def test_soon_reminder(self):
+        def at(no, days, residency="未偵測"):
+            it = self.item(no, residency)
+            it["deadline_iso"] = (datetime(2026, 12, 2) + timedelta(days=days)).strftime("%Y-%m-%d")
+            return it
+        items = [at("1", 3), at("2", 1), at("3", 2), at("4", 3, "高雄市"), at("5", 0)]
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "scholarships.json").write_text(json.dumps({"items": items}), encoding="utf-8")
+            body = notify.build_soon(d, self.PROFILE, notify.load_rules(), "2026-12-02")
+        self.assertIn("公告1", body)
+        self.assertIn("還剩 3 天", body)
+        self.assertIn("公告2", body)
+        self.assertIn("還剩 1 天", body)
+        for no in ("3", "4", "5"):
+            self.assertNotIn(f"公告{no}", body)
 
     def test_profile_status_hides_values(self):
         self.assertIn("尚未設定", notify.profile_status(""))
