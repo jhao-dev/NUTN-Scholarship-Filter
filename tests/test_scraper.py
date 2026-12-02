@@ -35,7 +35,8 @@ class Residency(unittest.TestCase):
 
 class Notices(unittest.TestCase):
     def test_notice_excluded(self):
-        for title in ["財政查核結果通知", "獎學金說明會", "115-1 就學貸款公告"]:
+        for title in ["財政查核結果通知", "獎學金說明會", "115-1 就學貸款公告",
+                      "「勞動部失業勞工在學子女生活扶助金」自115學年度起可併同申請，請符合資格學生留意申請權益"]:
             self.assertTrue(scrape.is_notice_only(obj(title=title)), title)
 
     def test_scholarship_kept(self):
