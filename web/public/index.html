@@ -64,7 +64,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 /* Hero */
 .hero{text-align:center;padding:72px 0 40px}
 .eyebrow{font-size:12px;letter-spacing:.22em;font-weight:700;color:var(--accent)}
-h1{font:900 clamp(34px,7.5vw,60px)/1.2 var(--serif);margin:14px 0 18px;letter-spacing:.02em}
+h1{font:900 clamp(34px,7.5vw,60px)/1.2 var(--serif);margin:14px 0 18px;letter-spacing:.02em;text-wrap:balance}
 h1 em{font-style:normal;background:linear-gradient(transparent 62%,var(--accent-soft) 62%)}
 .lead{max-width:560px;margin:0 auto 24px;color:var(--sub)}
 .pills{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0;margin:0;list-style:none}
@@ -682,7 +682,18 @@ function icsText(it){
   return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//NUTN Scholarship Finder//ZH","BEGIN:VEVENT",`UID:nutn-${it.board_no}@scholarship`,
     `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,"")}`,`DTSTART;VALUE=DATE:${d}`,`DTEND;VALUE=DATE:${next}`,
     `SUMMARY:${t("獎學金截止："+it.title)}`,`DESCRIPTION:${t("請以原公告為準 "+it.url)}`,
-    "BEGIN:VALARM","TRIGGER:-P3D","ACTION:DISPLAY","DESCRIPTION:3 天後截止","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
+    "BEGIN:VALARM","TRIGGER:-P3D","ACTION:DISPLAY","DESCRIPTION:3 天後截止","END:VALARM","END:VEVENT","END:VCALENDAR"].map(foldLine).join("\r\n")+"\r\n";
+}
+/* RFC 5545：每行最多 75 位元組，超過要折行（下一行開頭加一個空白），中文不可從字的中間切開 */
+function foldLine(line){
+  const enc=new TextEncoder(),out=[];let cur="",size=0,limit=75;
+  for(const ch of line){
+    const n=enc.encode(ch).length;
+    if(size+n>limit){out.push(cur);cur=" ";size=1;limit=75}
+    cur+=ch;size+=n;
+  }
+  out.push(cur);
+  return out.join("\r\n");
 }
 function download(name,text,type){
   const a=document.createElement("a");

@@ -78,6 +78,18 @@ jobs:
         run: |
           if [ ! -s "$RUNNER_TEMP/new.md" ]; then echo "沒有需要通知的新公告"; exit 0; fi
           gh issue create --title "新公告通知 $(TZ=Asia/Taipei date +%F)" --body-file "$RUNNER_TEMP/new.md" --assignee "$OWNER"
+      # 還剩 3 天或 1 天截止、而且你可能符合的公告，開一則 issue 提醒（已經申請過的可以忽略）
+      - name: Remind deadlines coming soon
+        id: soon
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          NUTN_PROFILE: ${{ secrets.NUTN_PROFILE }}
+        run: |
+          python scraper/notify.py --soon data > "$RUNNER_TEMP/soon.md"
+          if [ ! -s "$RUNNER_TEMP/soon.md" ]; then echo "沒有即將截止的公告"; exit 0; fi
+          gh issue create --title "即將截止提醒 $(TZ=Asia/Taipei date +%F)" --body-file "$RUNNER_TEMP/soon.md" --assignee "$OWNER"
       # 有任何問題就開一則 issue 指派給專案擁有者（GitHub 會寄信通知）；已有未關閉的就改成留言
       - name: Alert on problems
         if: always()
@@ -88,12 +100,13 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           FIND_OUTCOME: ${{ steps.find.outcome }}
           NOTIFY_OUTCOME: ${{ steps.notify.outcome }}
+          SOON_OUTCOME: ${{ steps.soon.outcome }}
           OWNER: ${{ github.repository_owner }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           problems="$(python scraper/health.py)"
           if [ "$JOB_STATUS" != "success" ] && [ -z "$problems" ]; then problems="- 排程中有步驟失敗"; fi
-          if [ "$FIND_OUTCOME" = "failure" ] || [ "$NOTIFY_OUTCOME" = "failure" ]; then problems="$problems"$'\n'"- 新公告通知沒有成功（請檢查 NUTN_PROFILE 設定）"; fi
+          if [ "$FIND_OUTCOME" = "failure" ] || [ "$NOTIFY_OUTCOME" = "failure" ] || [ "$SOON_OUTCOME" = "failure" ]; then problems="$problems"$'\n'"- 新公告通知沒有成功（請檢查 NUTN_PROFILE 設定）"; fi
           if [ -z "$problems" ]; then echo "一切正常"; exit 0; fi
           title="自動更新失敗提醒"
           body="$(printf '%s\n\n執行紀錄：%s' "$problems" "$RUN_URL")"
