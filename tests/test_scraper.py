@@ -86,6 +86,26 @@ class Dates(unittest.TestCase):
         self.assertIsNone(external.roc_date("隨時"))
 
 
+class YouthNews(unittest.TestCase):
+    def test_deadline(self):
+        body = "一、目的\n二、計畫期間：自公告日起至116年12月31日止。\n三、申請：於116年3月12日（星期五）中午12時前報名。"
+        self.assertEqual(external.news_deadline(body), "2027-03-12")
+        self.assertIsNone(external.news_deadline("計畫期間：116年12月31日止"))
+
+    def test_summary(self):
+        self.assertTrue(external.news_summary("一、目的\n教育部青年發展署為鼓勵青年").startswith("教育部青年發展署"))
+
+    def test_age(self):
+        self.assertEqual(external.news_age("18至35歲具中華民國國籍之青年"), "18–35 歲")
+        self.assertEqual(external.news_age("不限年齡"), "")
+
+    def test_student_filter(self):
+        self.assertFalse(external.news_for_students("計畫開放申請", "鼓勵高中職應屆畢（肄）業青年"))
+        self.assertFalse(external.news_for_students("計畫開跑", "招募具行動場域的組織或團隊"))
+        self.assertFalse(external.news_for_students("Podcast 聽營隊收穫", "大專女學生"))
+        self.assertTrue(external.news_for_students("提案申請", "18至35歲青年組隊；大專校院推薦學生"))
+
+
 class Health(unittest.TestCase):
     def run_check(self, nutn, ext, ext_errors):
         with tempfile.TemporaryDirectory() as d:
