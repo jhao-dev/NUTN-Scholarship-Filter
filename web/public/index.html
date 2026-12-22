@@ -210,6 +210,46 @@ footer a{color:var(--accent)}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .report{align-self:center;font-size:13px;color:var(--sub);padding:6px 4px}.report:hover{color:var(--accent)}
+/* 申請日曆 */
+.cal-nav{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.cal-nav .cal-title{flex:1;text-align:center;font-family:var(--serif);font-weight:900;font-size:20px;white-space:nowrap}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1.5px solid var(--line);border-radius:24px;overflow:hidden;background:var(--surface)}
+.cal-head{padding:10px 0;text-align:center;font-size:13px;font-weight:700;color:var(--sub);background:var(--accent-soft)}
+.cal-cell{min-height:104px;padding:6px 7px;border-top:1px solid var(--line);border-left:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:0}
+.cal-cell:nth-child(7n+8){border-left:0}
+.cal-cell.other{background:color-mix(in srgb,var(--line) 35%,transparent)}
+.cal-cell.other .cal-day{opacity:.45}
+.cal-day{font-size:13px;font-weight:700;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%}
+.cal-cell.today .cal-day{background:var(--accent);color:var(--on-accent)}
+.cal-chips{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-chip{display:block;padding:2px 7px;border-radius:7px;font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;border-left:3px solid currentColor}
+.cal-chip.b-ok{color:var(--ok);background:var(--ok-bg)}
+.cal-chip.b-maybe{color:var(--warn);background:var(--warn-bg)}
+.cal-chip.b-no{color:var(--bad);background:var(--bad-bg)}
+.cal-chip:hover{filter:brightness(.95)}
+.cal-chip:focus-visible,.agenda-title:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.cal-more{font-size:12px;color:var(--sub);padding-left:7px}
+.cal-dots{display:none;gap:3px;flex-wrap:wrap;justify-content:center}
+.cal-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.cal-dot.b-maybe{background:var(--warn)}.cal-dot.b-no{background:var(--bad)}
+.cal-legend{display:flex;gap:16px;margin:12px 0 8px;color:var(--sub);font-size:13px}
+.cal-legend .cal-dot{margin-right:6px}
+.agenda{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.agenda li{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:14px;align-items:baseline;padding:13px 4px;border-bottom:1px solid var(--line)}
+.agenda-date{font-weight:700;font-variant-numeric:tabular-nums}
+.agenda-date small{display:block;color:var(--sub);font-weight:400;font-size:12px}
+.agenda-title{color:var(--ink);font-weight:700;text-decoration:none}
+.agenda-title:hover{color:var(--accent)}
+.agenda-meta{color:var(--sub);font-size:13px;white-space:nowrap}
+.agenda-meta .cal-dot{margin-right:6px}
+@media(max-width:760px){
+  .cal-cell{min-height:58px;padding:5px 2px;align-items:center}
+  .cal-chips{display:none}.cal-dots{display:flex}
+  .cal-dot{width:7px;height:7px}
+  .agenda li{grid-template-columns:56px minmax(0,1fr)}
+  .agenda-meta{grid-column:2;white-space:normal}
+  .cal-nav{gap:6px}.cal-nav .btn{padding:0 10px;font-size:13px;white-space:nowrap}.cal-nav .cal-title{font-size:16px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -326,8 +366,13 @@ footer a{color:var(--accent)}
           <label><input type="radio" name="mark" value="done"><span>已申請 <b class="cnt" data-cnt="done"></b></span></label>
           <label><input type="radio" name="mark" value="no"><span>不適用 <b class="cnt" data-cnt="no"></b></span></label>
         </div>
+        <div class="seg" role="radiogroup" aria-label="顯示方式">
+          <label><input type="radio" name="view" value="cards" checked><span>卡片</span></label>
+          <label><input type="radio" name="view" value="cal"><span>日曆</span></label>
+        </div>
         <button class="btn btn-ghost btn-sm" id="share" type="button" title="連結內含你填的條件">複製分享連結</button>
       </div>
+      <div id="calendar" hidden></div>
       <div class="cards" id="cards"></div>
     </div>
 
@@ -732,8 +777,53 @@ function renderCards(){
   const urgent=rows.filter(isUrgent).length;
   const nextDue=mark==="plan"?rows.find(r=>r.days!==null&&r.days>=0):null;
   $("res-sub").textContent=`目前顯示 ${rows.length} 則公告${urgent?`，其中 ${urgent} 則 7 天內截止`:""}；先用卡片快速掃讀，再到完整表格比較所有條件。`+(nextDue?`　最近截止：${nextDue.it.deadline}（${daysText(nextDue)}）`:"");
+  const cal=document.querySelector("input[name=view]:checked").value==="cal";
+  $("calendar").hidden=!cal;$("cards").hidden=cal;
+  if(cal){renderCalendar(rows);return}
   $("cards").innerHTML=rows.length?rows.map(card).join(""):`<div class="empty" style="grid-column:1/-1">這裡沒有公告。試著清除搜尋或放寬篩選，或改選「全部公告」重新分析。</div>`;
 }
+/* 申請日曆：沿用目前的搜尋與篩選結果，把截止日排成月曆 */
+let CAL="";
+const WD=["日","一","二","三","四","五","六"];
+const isoOf=t=>new Date(t).toISOString().slice(0,10);
+const monthShift=(ym,n)=>{const [y,m]=ym.split("-").map(Number);return isoOf(Date.UTC(y,m-1+n,1)).slice(0,7)};
+function renderCalendar(rows){
+  const box=$("calendar"),today=todayTW();
+  const by={},undated=[];
+  for(const r of rows){const d=r.it.deadline_iso;d?(by[d]??=[]).push(r):undated.push(r)}
+  const nearest=()=>{const ds=Object.keys(by).sort();return (ds.find(d=>d>=today)||ds[0]||today).slice(0,7)};
+  if(!/^\d{4}-\d{2}$/.test(CAL)) CAL=nearest();
+  const [y,m]=CAL.split("-").map(Number);
+  const first=Date.UTC(y,m-1,1),start=first-new Date(first).getUTCDay()*DAY;
+  const last=Date.UTC(y,m,0),weeks=Math.ceil(((last-start)/DAY+1)/7);
+  let cells="";
+  for(let i=0;i<weeks*7;i++){
+    const t=start+i*DAY,iso=isoOf(t),inMonth=iso.slice(0,7)===CAL,ev=inMonth?(by[iso]||[]):[];
+    const chips=ev.slice(0,2).map(r=>`<a class="cal-chip ${CLS[r.match]}" href="${esc(r.it.url)}" target="_blank" rel="noopener noreferrer" title="${esc(r.it.title)}">${esc(r.it.title)}</a>`).join("")
+      +(ev.length>2?`<span class="cal-more">+${ev.length-2}</span>`:"");
+    const dots=ev.slice(0,4).map(r=>`<i class="cal-dot ${CLS[r.match]}"></i>`).join("");
+    const label=`${+iso.slice(5,7)}月${+iso.slice(8)}日${ev.length?`，${ev.length} 項截止`:""}`;
+    cells+=`<div class="cal-cell${inMonth?"":" other"}${iso===today?" today":""}" role="gridcell" aria-label="${label}"><span class="cal-day">${+iso.slice(8)}</span><div class="cal-dots">${dots}</div><div class="cal-chips">${chips}</div></div>`;
+  }
+  const monthDays=Object.keys(by).filter(d=>d.slice(0,7)===CAL).sort();
+  const agenda=monthDays.length?`<ul class="agenda">${monthDays.map(d=>by[d].map(r=>{
+    const g=daysTo(d),when=g<0?"已截止":g===0?"今天截止":`剩 ${g} 天`;
+    return `<li><span class="agenda-date">${+d.slice(5,7)}/${+d.slice(8)}<small>週${WD[new Date(Date.parse(d)).getUTCDay()]}</small></span><a class="agenda-title" href="${esc(r.it.url)}" target="_blank" rel="noopener noreferrer">${esc(r.it.title)}</a><span class="agenda-meta"><i class="cal-dot ${CLS[r.match]}"></i>${esc(r.match)} · ${when}</span></li>`}).join("")).join("")}</ul>`
+    :`<div class="empty">這個月沒有截止的公告。</div>`;
+  const nodate=undated.length?`<details style="margin-top:16px"><summary>沒有明確截止日（${undated.length} 則）</summary><ul>${undated.map(r=>`<li><a href="${esc(r.it.url)}" target="_blank" rel="noopener noreferrer">${esc(r.it.title)}</a> · ${esc(r.it.deadline)}</li>`).join("")}</ul></details>`:"";
+  box.innerHTML=`<div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-cal="prev">‹ 上月</button><div class="cal-title">${y} 年 ${m} 月</div><button type="button" class="btn btn-ghost btn-sm" data-cal="near">最近截止</button><button type="button" class="btn btn-ghost btn-sm" data-cal="next">下月 ›</button></div>
+    <div class="cal-grid" role="grid" aria-label="${y}年${m}月 截止日曆">${WD.map(w=>`<div class="cal-head" role="columnheader">${w}</div>`).join("")}${cells}</div>
+    <div class="cal-legend"><span><i class="cal-dot b-ok"></i>符合</span><span><i class="cal-dot b-maybe"></i>可能符合</span><span><i class="cal-dot b-no"></i>不符合</span></div>${agenda}${nodate}`;
+  box._nearest=nearest;
+}
+$("calendar").addEventListener("click",e=>{
+  const b=e.target.closest("[data-cal]");if(!b)return;
+  const k=b.dataset.cal;
+  CAL=k==="prev"?monthShift(CAL,-1):k==="next"?monthShift(CAL,1):$("calendar")._nearest();
+  renderCards();
+});
+document.querySelectorAll("input[name=view]").forEach(i=>i.onchange=renderCards);
+
 ["cq","sort","fdays","fway","famt"].forEach(i=>$(i).addEventListener("input",renderCards));
 document.querySelectorAll("input[name=mark]").forEach(i=>i.onchange=renderCards);
 
