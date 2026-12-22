@@ -50,14 +50,20 @@ def new_items(old_dir, new_dir, name, key):
 def match_nutn(item, p, ns):
     fields = dict(item["with_att"])
     obj = ns["Scholarship"](title=item["title"], **fields)
+    city, dept = p.get("city") or "", p.get("dept") or ""
+    unsure = False  # 戶籍或科系選「不限」、而公告剛好有限制：不能擋掉，但要請你確認
+    if not city and fields.get("residency_requirement", "未偵測") != "未偵測":
+        city, unsure = fields["residency_requirement"].split("、")[0], True
+    if not dept and fields.get("major_requirement", "未偵測") != "未偵測":
+        dept, unsure = fields["major_requirement"], True
     ns["evaluate_match"](
         obj,
         user_academic=float(p["gpa"]), user_conduct=float(p["conduct"]),
         has_poverty_proof=bool(p.get("low")),
         allow_poverty_qualification_unknown=bool(p.get("unsure", True)),
-        user_residency=p["city"], is_indigenous=bool(p.get("ind")), user_major=p.get("dept", ""),
+        user_residency=city, is_indigenous=bool(p.get("ind")), user_major=dept,
     )
-    return obj.match
+    return "可能符合（需確認）" if unsure and obj.match == "符合" else obj.match
 
 
 def match_external(item, p):
@@ -66,7 +72,8 @@ def match_external(item, p):
         return not v or re.match(r"(不拘|不限|無)", v)
 
     tw = lambda v: v.replace("台", "臺")  # noqa: E731
-    if not open_(item.get("residency")) and tw(p["city"]) not in tw(item["residency"]):
+    # 戶籍選「不限」就不用戶籍擋掉
+    if p.get("city") and not open_(item.get("residency")) and tw(p["city"]) not in tw(item["residency"]):
         return "不符合"
     if not open_(item.get("stage")) and not re.search(p.get("stage", "大專|大學"), item["stage"]):
         return "不符合"
