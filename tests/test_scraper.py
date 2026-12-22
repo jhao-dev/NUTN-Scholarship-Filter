@@ -17,6 +17,7 @@ import majors  # noqa: E402
 import health  # noqa: E402
 import notify  # noqa: E402
 import scrape  # noqa: E402
+import stages  # noqa: E402
 
 
 def obj(title="", detail="", residency="未偵測"):
@@ -157,6 +158,30 @@ class Majors(unittest.TestCase):
         self.assertEqual(sorted(listed), sorted(majors.DEPT_TAGS))  # 選單的系所都有領域資料
 
 
+class Stages(unittest.TestCase):
+    def test_exclusions(self):
+        d = stages.detect_stages
+        self.assertEqual(d("（不含研究生、進修部學生、在職專班學生）"), ["大學部"])
+        self.assertEqual(d("凡設籍台東縣大專院校在學學生，不含研究所、進修部"), ["大學部"])
+        self.assertEqual(d("本國籍大學部持有低收入戶證明者（*不含延畢、重讀生及碩博士班、學士後專班）"), ["大學部"])
+        self.assertEqual(d("申請對象：限研究生"), ["碩士班", "博士班"])
+
+    def test_not_a_limit(self):
+        d = stages.detect_stages
+        self.assertIsNone(d("學業平均成績60分以上、操行成績80分以上（碩博士班學生免採計操行成績）"))
+        self.assertIsNone(d("台灣糖業股份有限公司116學年度大學及研究所獎學金，修業年限以2年為限"))
+        self.assertIsNone(d("不含學士班一年級新生、休學生、延畢生，碩士班及博士班在學學生"))  # 只排除一年級
+        self.assertIsNone(d("不含在職專班學生，大學部每名15,000元，研究所每名25,000元"))
+        self.assertIsNone(d("申請對象：限大學部及研究所全職在學學生"))
+
+    def test_fits(self):
+        self.assertTrue(stages.stage_fits("大學部", "大學部"))
+        self.assertFalse(stages.stage_fits("碩士班", "大學部"))
+        self.assertIsNone(stages.stage_fits("", "大學部"))
+        self.assertTrue(stages.stage_fits("", "未偵測"))
+        self.assertTrue(stages.stage_fits("博士班", "碩士班、博士班"))
+
+
 class Notify(unittest.TestCase):
     PROFILE = {"city": "新竹市", "dept": "資訊工程學系", "gpa": 80, "conduct": 85}
 
@@ -195,6 +220,14 @@ class Notify(unittest.TestCase):
         ext = {"residency": "臺南市", "stage": "", "grade": ""}
         self.assertEqual(notify.match_external(ext, free), "可能符合（需確認）")
         self.assertEqual(notify.match_external(ext, self.PROFILE), "不符合")
+
+    def test_stage_filter(self):
+        rules = notify.load_rules()
+        it = self.item("1")
+        it["with_att"]["stage_requirement"] = "大學部"
+        self.assertEqual(notify.match_nutn(it, dict(self.PROFILE, stage="大學部"), rules), "符合")
+        self.assertEqual(notify.match_nutn(it, dict(self.PROFILE, stage="碩士班"), rules), "不符合")
+        self.assertEqual(notify.match_nutn(it, self.PROFILE, rules), "可能符合（需確認）")  # 沒設定階段：請你確認
 
     def test_soon_reminder(self):
         def at(no, days, residency="未偵測"):

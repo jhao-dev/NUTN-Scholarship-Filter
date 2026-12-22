@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from majors import detect_fields
+from stages import detect_stages, stage_label
 
 HERE = Path(__file__).resolve().parent
 APP_PY = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / "app.py"
@@ -192,8 +193,8 @@ def main():
                 "detail": obj.detail[:DETAIL_MAX],
                 "attachment_text": obj.attachment_text[:ATT_MAX],
                 "attachment_names": obj.attachment_names,
-                "with_att": pick(obj),
-                "no_att": pick(plain),
+                "with_att": {**pick(obj), "stage_requirement": stage_label(detect_stages(f"{obj.title}\n{obj.detail}\n{obj.attachment_text}"))},
+                "no_att": {**pick(plain), "stage_requirement": stage_label(detect_stages(f"{plain.title}\n{plain.detail}"))},
             })
         except Exception as e:  # noqa: BLE001
             errors.append(f"{label}: {e}")

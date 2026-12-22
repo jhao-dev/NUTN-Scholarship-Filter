@@ -5,6 +5,7 @@
       python scraper/notify.py --check   （只回報 NUTN_PROFILE 有沒有設好，給測試信使用）
 條件放在環境變數 NUTN_PROFILE（GitHub 的私密設定），格式：
   {"city":"新竹市","dept":"資訊工程學系","gpa":80,"conduct":85,"low":false,"ind":false,"unsure":true}
+city、dept、stage（大學部／碩士班／博士班）都可以省略或留空，代表不限。
 通知內容會出現在公開的 issue，所以只列公告名稱與連結，不寫任何個人條件或不符合原因。
 """
 import json
@@ -15,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from majors import dept_fits
+from stages import stage_fits
 
 HERE = Path(__file__).resolve().parent
 TW = timezone(timedelta(hours=8))
@@ -51,12 +53,18 @@ def new_items(old_dir, new_dir, name, key):
 
 def match_nutn(item, p, ns):
     fields = dict(item["with_att"])
+    stage_req = fields.pop("stage_requirement", "未偵測")
     obj = ns["Scholarship"](title=item["title"], **fields)
     city, dept = p.get("city") or "", p.get("dept") or ""
     unsure = False  # 戶籍或科系選「不限」、或公告限定的領域不是你的系所：不擋掉，但要請你確認
     if not city and fields.get("residency_requirement", "未偵測") != "未偵測":
         city, unsure = fields["residency_requirement"].split("、")[0], True
     if dept_fits(dept, fields.get("major_requirement", "未偵測")) is not True:
+        unsure = True
+    fit = stage_fits(p.get("stage") or "", stage_req)
+    if fit is False:  # 公告明確寫了不收你的就學階段（例如「不含研究生」）
+        return "不符合"
+    if fit is None:
         unsure = True
     obj.major_requirement = "未偵測"  # 科系改由上面用領域比對，不交給 app.py 的舊規則
     ns["evaluate_match"](
