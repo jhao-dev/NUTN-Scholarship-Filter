@@ -604,41 +604,42 @@ const pyRound=x=>{const r=Math.round(x);return(Math.abs(x%1)===.5&&r%2!==0)?r-1:
 const POV_PROOF="需要清寒/弱勢證明",POV_QUAL="有清寒/弱勢資格（證明方式需確認）";
 function evaluate(it,p){
   const f=p.att?it.with_att:it.no_att;
-  const fails=[],warns=[];let checks=0,passed=0;
-  const check=(ok,msg)=>{checks++;ok?passed++:fails.push(msg)};
-  if(f.academic_min!=null) check(p.gpa>=f.academic_min,`學業 ${p.gpa} < 要求 ${f.academic_min}`);
-  if(f.conduct_min!=null) check(p.conduct>=f.conduct_min,`操行 ${p.conduct} < 要求 ${f.conduct_min}`);
-  if(f.poverty_status===POV_PROOF) check(p.low,"需要清寒/弱勢證明，但你設定為沒有");
-  else if(f.poverty_status===POV_QUAL&&!p.low){ p.unsure?warns.push("有清寒/弱勢資格限制，需再確認"):fails.push("有清寒/弱勢資格限制"); }
+  const fails=[],warns=[],chips=[];let checks=0,passed=0;  // chips：卡片上顯示的短標籤，完整說明在 fails／warns
+  const check=(ok,msg,short)=>{checks++;if(ok) passed++;else{fails.push(msg);chips.push({t:short,neg:true,msg})}};
+  const warn=(msg,short)=>{warns.push(msg);chips.push({t:short,neg:false,msg})};
+  if(f.academic_min!=null) check(p.gpa>=f.academic_min,`學業 ${p.gpa} < 要求 ${f.academic_min}`,"學業不足");
+  if(f.conduct_min!=null) check(p.conduct>=f.conduct_min,`操行 ${p.conduct} < 要求 ${f.conduct_min}`,"操行不足");
+  if(f.poverty_status===POV_PROOF) check(p.low,"需要清寒/弱勢證明，但你設定為沒有","缺清寒證明");
+  else if(f.poverty_status===POV_QUAL&&!p.low){ p.unsure?warn("有清寒/弱勢資格限制，需再確認","清寒資格待確認"):check(false,"有清寒/弱勢資格限制","缺清寒資格"); }
   if(f.residency_requirement!==UNK){
     const allowed=f.residency_requirement.split("、").map(normPlace);
-    if(!p.city) warns.push(`戶籍限制為 ${f.residency_requirement}（你選「不限」，請自行確認）`);
-    else check(allowed.includes(normPlace(p.city)),`戶籍限制為 ${f.residency_requirement}，你的戶籍為 ${p.city}`);
+    if(!p.city) warn(`戶籍限制為 ${f.residency_requirement}（你選「不限」，請自行確認）`,"戶籍未選");
+    else check(allowed.includes(normPlace(p.city)),`戶籍限制為 ${f.residency_requirement}，你的戶籍為 ${p.city}`,"戶籍不符");
   }
-  if(f.indigenous_requirement!==UNK) check(p.ind,"限原住民/原住民族身分");
+  if(f.indigenous_requirement!==UNK) check(p.ind,"限原住民/原住民族身分","限原住民");
   if(f.stage_requirement&&f.stage_requirement!==UNK){
     const ok=stageFits(p.stage,f.stage_requirement);
-    if(ok===null) warns.push(`公告限定${f.stage_requirement}（你選「不限」，請自行確認）`);
-    else check(ok,`公告限定${f.stage_requirement}，你的就學階段是${p.stage}`);
+    if(ok===null) warn(`公告限定${f.stage_requirement}（你選「不限」，請自行確認）`,"階段未選");
+    else check(ok,`公告限定${f.stage_requirement}，你的就學階段是${p.stage}`,"階段不符");
   }
   if(f.grade_requirement&&f.grade_requirement!==UNK&&p.stage!=="碩士班"&&p.stage!=="博士班"){
     const ok=gradeFits(p.grade,f.grade_requirement);
-    if(ok===null) warns.push(`公告限定${f.grade_requirement}（你選「不限」，請自行確認）`);
-    else check(ok,`公告限定${f.grade_requirement}，你是${p.grade}`);
+    if(ok===null) warn(`公告限定${f.grade_requirement}（你選「不限」，請自行確認）`,"年級未選");
+    else check(ok,`公告限定${f.grade_requirement}，你是${p.grade}`,"年級不符");
   }
   if(f.major_requirement!==UNK){
     const fit=deptFits(p.dept,f.major_requirement);
-    if(fit===null) warns.push(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`);
-    else if(!fit) warns.push(`公告似乎限定「${f.major_requirement}」領域，你的科系是${p.dept}，請自行確認`);
+    if(fit===null) warn(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`,"科系未選");
+    else if(!fit) warn(`公告似乎限定「${f.major_requirement}」領域，你的科系是${p.dept}，請自行確認`,"科系領域可能不同");
   }
-  if(f.needs_manual_check) warns.push("附件可能無法完整自動讀取");
+  if(f.needs_manual_check) warn("附件可能無法完整自動讀取","附件讀不全");
   let score=checks===0?100:pyRound(passed/checks*100);
   if(warns.length) score=Math.max(0,score-Math.min(15,5*warns.length));
   let match,reason;
   if(fails.length){match="不符合";reason=fails.join("；")}
   else if(warns.length){match="可能符合（需確認）";reason=warns.join("；")}
   else{match="符合";reason="目前偵測到的硬性條件均符合"}
-  return {it,f,match,score,reason,days:daysTo(it.deadline_iso)};
+  return {it,f,match,score,reason,chips:match==="符合"?[]:chips.filter(c=>c.neg===(match==="不符合")),days:daysTo(it.deadline_iso)};
 }
 function analyze(p){
   const out=[];
@@ -676,6 +677,9 @@ function card(r){
   const f=r.f,it=r.it,m=markOf(r),id=esc(it.board_no);
   let tags=[f.residency_requirement,f.major_requirement,f.poverty_status].filter(t=>t&&t!==UNK&&t!=="未提及").slice(0,3);
   if(!tags.length) tags=["無明確額外限制"];
+  // 「需確認」「不符合」的短原因（最多 3 個，其餘合併成「＋N」）；完整說明在完整表格的「判斷理由」
+  const why=r.chips.slice(0,3).map(c=>`<span class="tag ${c.neg?"neg":"q"}" title="${esc(c.msg)}">${esc(c.t)}</span>`).join("")
+    +(r.chips.length>3?`<span class="tag" title="${esc(r.chips.slice(3).map(c=>c.msg).join("；"))}">＋${r.chips.length-3}</span>`:"");
   const unk=f.amount==="金額未辨識";
   const flags=(isUrgent(r)?`<span class="flag urgent">${r.days===0?"今天截止":`只剩 ${r.days} 天`}</span>`:"")+(isNew(it)?`<span class="flag new">NEW</span>`:"");
   const mb=(k,t)=>`<button type="button" class="btn btn-ghost btn-sm" data-mark="${k}" data-id="${id}" aria-pressed="${m===k}">${t}</button>`;
@@ -685,7 +689,7 @@ function card(r){
     <div class="amount ${unk?"na":""}">${esc(f.amount)}</div>
     <h3><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a></h3>
     <div class="meta"><span>截止 ${esc(it.deadline)}</span><span class="dot"></span><span>${esc(daysText(r))}</span><span class="dot"></span><span>${esc(f.difficulty)}</span></div>
-    <div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
+    <div class="tags">${why}${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
     <div class="card-foot acts">${mb("fav","☆ 收藏")}${mb("done","✓ 已申請")}${mb("no","不適用")}
       ${it.deadline_iso?`<button type="button" class="btn btn-ghost btn-sm" data-ics="${id}">加入行事曆</button>`:""}
       <a class="btn btn-ghost btn-sm" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">查看原公告 ↗</a>
