@@ -186,6 +186,7 @@ footer a{color:var(--accent)}
 [hidden]{display:none!important}
 .mode{margin:22px 0 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .mode small{color:var(--sub);font-size:14px}
+.upd-top{margin:-6px 0 18px;font-size:14px;color:var(--sub)}.upd-top.stale{color:var(--warn)}
 .web-grp{margin-top:44px}
 .web-grp h3{font:700 22px var(--serif);margin:0 0 6px}
 .web-grp p{color:var(--sub);margin:0 0 16px;font-size:15px}
@@ -237,11 +238,16 @@ footer a{color:var(--accent)}
       </div>
       <small id="mode-hint">分析南大官方公告，逐項比對你的資格。</small>
     </div>
+    <p class="upd-top nutn-only" id="upd-top" aria-live="polite"></p>
 
     <form class="panel" id="f" novalidate>
       <div class="grid2">
         <div><label class="f" for="city">戶籍地</label><select class="input" id="city"></select></div>
         <div><label class="f" for="dept">就讀科系</label><select class="input" id="dept"></select></div>
+        <div><label class="f" for="stage">就學階段</label>
+          <select class="input" id="stage"><option value="">不限</option><option>大學部</option><option>碩士班</option><option>博士班</option></select></div>
+        <div class="nutn-only"><label class="f" for="grade">年級（大學部）</label>
+          <select class="input" id="grade"><option value="">不限</option><option>一年級</option><option>二年級</option><option>三年級</option><option>四年級以上</option></select></div>
         <div class="nutn-only"><label class="f" for="gpa">學業平均成績</label>
           <div class="stepper"><input id="gpa" type="number" min="0" max="100" step="0.5" inputmode="decimal"><button type="button" class="step" data-t="gpa" data-d="-1" aria-label="減少學業成績">−</button><button type="button" class="step" data-t="gpa" data-d="1" aria-label="增加學業成績">+</button></div></div>
         <div class="nutn-only"><label class="f" for="conduct">操行成績</label>
@@ -257,8 +263,6 @@ footer a{color:var(--accent)}
 
       <div id="web-opts" hidden style="margin-top:22px">
         <div class="grid2">
-          <div><label class="f" for="stage">就學階段</label>
-            <select class="input" id="stage"><option>大學部</option><option>碩士班</option><option>博士班</option><option>專科／五專</option></select></div>
           <div><label class="f" for="extra">其他關鍵字（選填）</label><input class="input" id="extra" type="text" placeholder="例如：單親、身心障礙、新住民" autocomplete="off"></div>
         </div>
         <div style="margin-top:22px"><div class="legend" id="lg-cat">資源類別</div>
@@ -375,6 +379,10 @@ const ALL_DEPTS=DEPTS.flatMap(g=>g[1]);
 const DEPT_TAGS={"教育學系":["教育"],"特殊教育學系":["教育"],"幼兒教育學系":["教育"],"體育學系":["體育","教育"],"諮商與輔導學系":["教育"],"文化與自然資源學系":["人文"],"國語文學系":["人文"],"英語學系":["人文"],"機電系統工程研究所":["工程","理工"],"應用數學系":["數理","理工"],"數位學習科技學系":["資訊","教育","理工"],"材料科學系":["工程","數理","理工"],"資訊工程學系":["資訊","工程","理工"],"電機工程學系":["電機電子","工程","理工"],"綠色能源科技學系":["工程","環境","理工"],"生物科技學系":["生命科學","理工"],"生態暨環境資源學系":["環境","生命科學","理工"],"動畫媒體設計研究所":["藝術"],"音樂學系":["藝術"],"視覺藝術與設計學系":["藝術"],"戲劇創作與應用學系":["藝術"],"行政管理學系":["商管"],"經營與管理學系":["商管"]};
 const LEGACY_FIELD={"資訊工程":"資訊","資訊相關":"資訊","電機工程":"電機電子","電子工程":"電機電子","電機電子相關":"電機電子"};
 // null＝沒選系所無法判斷；true／false＝你的系所屬不屬於公告限制的領域
+// 就學階段：label 是「大學部」或「碩士班、博士班」；null＝沒選無法判斷
+const stageFits=(st,label)=>!label||label===UNK?true:!st?null:label.split("、").includes(st);
+// 年級：label 是「二、三、四年級」；只適用大學部（碩博士班不看年級）
+const gradeFits=(g,label)=>!label||label===UNK?true:!g?null:label.replace("年級","").split("、").includes(g[0]);
 function deptFits(dept,req){
   if(!req||req===UNK) return true;
   if(!dept) return null;
@@ -406,7 +414,8 @@ function fillForm(){
   $("city").value=CITIES.includes(prof.city)?prof.city:"";$("dept").value=normDept(prof.dept);$("gpa").value=prof.gpa;$("conduct").value=prof.conduct;
   $("ind").checked=!!prof.ind;$("low").checked=!!prof.low;$("unsure").checked=!!prof.unsure;$("limit").value=prof.limit;$("att").checked=!!prof.att;
   document.querySelector(`input[name=show][value=${prof.show==="all"?"all":"rec"}]`).checked=true;
-  if(prof.stage) $("stage").value=prof.stage;
+  $("stage").value=["大學部","碩士班","博士班"].includes(prof.stage)?prof.stage:"";
+  $("grade").value=["一年級","二年級","三年級","四年級以上"].includes(prof.grade)?prof.grade:"";
   $("extra").value=prof.extra||"";
   if(prof.cats) document.querySelectorAll("input[name=cat]").forEach(i=>i.checked=prof.cats.includes(i.value));
   if(prof.srcs) document.querySelectorAll("input[name=src]").forEach(i=>i.checked=prof.srcs.includes(i.value));
@@ -422,7 +431,7 @@ function readForm(){
   return {city:$("city").value,dept:$("dept").value,gpa:Math.min(100,Math.max(0,n("gpa",0))),conduct:Math.min(100,Math.max(0,n("conduct",0))),
     ind:$("ind").checked,low:$("low").checked,unsure:$("unsure").checked,
     limit:Math.min(500,Math.max(0,Math.floor(n("limit",0)))),att:$("att").checked,show:document.querySelector("input[name=show]:checked").value,
-    stage:$("stage").value,extra:$("extra").value.trim(),
+    stage:$("stage").value,grade:$("grade").value,extra:$("extra").value.trim(),
     cats:[...document.querySelectorAll("input[name=cat]:checked")].map(i=>i.value),
     srcs:[...document.querySelectorAll("input[name=src]:checked")].map(i=>i.value)};
 }
@@ -439,8 +448,11 @@ function load(){
     const t=new Date(j.updatedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,dateStyle:"medium",timeStyle:"short"});
     const stale=Date.now()-Date.parse(j.updatedAt)>48*3600e3;
     $("upd").textContent=`公告資料更新於 ${t}（台北時間）`+(stale?"　⚠️ 資料超過兩天沒有更新，請以學校公告原文為準。":"");
+    const hrs=Math.max(0,Math.round((Date.now()-Date.parse(j.updatedAt))/36e5)),ago=hrs<1?"不到 1 小時前":hrs<48?`約 ${hrs} 小時前`:`${Math.round(hrs/24)} 天前`;
+    $("upd-top").textContent=`公告資料更新於 ${t}（${ago}）`+(stale?"，已超過兩天沒更新，請以學校公告原文為準":"");
+    $("upd-top").classList.toggle("stale",stale);
     return j;
-  }).catch(e=>{$("upd").textContent="公告資料載入失敗";throw e}).finally(()=>{LOADING=null});
+  }).catch(e=>{$("upd").textContent="公告資料載入失敗";$("upd-top").textContent="公告資料載入失敗，請稍後重新整理";$("upd-top").classList.add("stale");throw e}).finally(()=>{LOADING=null});
   return LOADING;
 }
 load().catch(()=>{});
@@ -508,7 +520,7 @@ function evalExt(it,p){
     if(!p.city) warns.push(`戶籍限制：${it.residency}（你選「不限」，請自行確認）`);
     else if(!tw(it.residency).includes(tw(p.city))) fails.push(`戶籍限制：${it.residency}`);
   }
-  if(!open(it.stage)&&!STAGE_RE[p.stage].test(it.stage)) fails.push(`學制限制：${it.stage}`);
+  if(p.stage&&!open(it.stage)&&!STAGE_RE[p.stage].test(it.stage)) fails.push(`學制限制：${it.stage}`);
   // 格式例如「智育: 不限　德育(操行): 80　體育: 不限　平均: 80」，各欄只讀自己後面的數字
   const num=label=>{const m=String(it.grade).match(new RegExp(label+"\\s*[:：]\\s*(\\d{2,3})"));return m?+m[1]:null};
   for(const [label,name,mine] of [["智育","智育",p.gpa],["平均","學業平均",p.gpa],["德育\\(操行\\)","操行",p.conduct]]){
@@ -604,6 +616,16 @@ function evaluate(it,p){
     else check(allowed.includes(normPlace(p.city)),`戶籍限制為 ${f.residency_requirement}，你的戶籍為 ${p.city}`);
   }
   if(f.indigenous_requirement!==UNK) check(p.ind,"限原住民/原住民族身分");
+  if(f.stage_requirement&&f.stage_requirement!==UNK){
+    const ok=stageFits(p.stage,f.stage_requirement);
+    if(ok===null) warns.push(`公告限定${f.stage_requirement}（你選「不限」，請自行確認）`);
+    else check(ok,`公告限定${f.stage_requirement}，你的就學階段是${p.stage}`);
+  }
+  if(f.grade_requirement&&f.grade_requirement!==UNK&&p.stage!=="碩士班"&&p.stage!=="博士班"){
+    const ok=gradeFits(p.grade,f.grade_requirement);
+    if(ok===null) warns.push(`公告限定${f.grade_requirement}（你選「不限」，請自行確認）`);
+    else check(ok,`公告限定${f.grade_requirement}，你是${p.grade}`);
+  }
   if(f.major_requirement!==UNK){
     const fit=deptFits(p.dept,f.major_requirement);
     if(fit===null) warns.push(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`);
@@ -736,7 +758,7 @@ $("cards").addEventListener("click",e=>{
 });
 
 /* 分享連結：條件放在 # 後面，不會傳給伺服器 */
-const SHARE_KEYS=["city","dept","gpa","conduct","ind","low","unsure","limit","att","show"];
+const SHARE_KEYS=["city","dept","stage","grade","gpa","conduct","ind","low","unsure","limit","att","show"];
 $("share").onclick=async()=>{
   const p=readForm(),o=Object.fromEntries(SHARE_KEYS.map(k=>[k,p[k]]));
   const url=location.origin+location.pathname+"#s="+encodeURIComponent(JSON.stringify(o));
@@ -749,7 +771,7 @@ $("share").onclick=async()=>{
 const COLS=[
   ["符合狀態",r=>r.match],["獎助金額",r=>r.f.amount],["相符度",r=>r.score],["剩餘天數",r=>r.days??"未辨識"],["難易度",r=>r.f.difficulty],
   ["公告",r=>r.it.title],["截止日",r=>r.it.deadline],["戶籍限制",r=>r.f.residency_requirement],["原住民限制",r=>r.f.indigenous_requirement],
-  ["科系限制",r=>r.f.major_requirement],["清寒/弱勢",r=>r.f.poverty_status],["學業門檻",r=>bucket(r.f.academic_min)],["操行門檻",r=>bucket(r.f.conduct_min)],
+  ["科系限制",r=>r.f.major_requirement],["就學階段限制",r=>r.f.stage_requirement||UNK],["年級限制",r=>r.f.grade_requirement||UNK],["清寒/弱勢",r=>r.f.poverty_status],["學業門檻",r=>bucket(r.f.academic_min)],["操行門檻",r=>bucket(r.f.conduct_min)],
   ["判斷理由",r=>r.reason],["公告日期",r=>r.it.posted_date],["附件",r=>r.it.attachment_names],["網址",r=>r.it.url],
 ];
 let VIEW=[],ALL=[],SORT={k:null,asc:true},QUERY="";
