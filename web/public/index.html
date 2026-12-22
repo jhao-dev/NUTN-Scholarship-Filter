@@ -371,6 +371,16 @@ const DEPTS=[
   ["管理學院",["行政管理學系","經營與管理學系"]],
 ];
 const ALL_DEPTS=DEPTS.flatMap(g=>g[1]);
+/* 系所所屬領域與舊詞對照：要和 scraper/majors.py 一致（測試會檢查） */
+const DEPT_TAGS={"教育學系":["教育"],"特殊教育學系":["教育"],"幼兒教育學系":["教育"],"體育學系":["體育","教育"],"諮商與輔導學系":["教育"],"文化與自然資源學系":["人文"],"國語文學系":["人文"],"英語學系":["人文"],"機電系統工程研究所":["工程","理工"],"應用數學系":["數理","理工"],"數位學習科技學系":["資訊","教育","理工"],"材料科學系":["工程","數理","理工"],"資訊工程學系":["資訊","工程","理工"],"電機工程學系":["電機電子","工程","理工"],"綠色能源科技學系":["工程","環境","理工"],"生物科技學系":["生命科學","理工"],"生態暨環境資源學系":["環境","生命科學","理工"],"動畫媒體設計研究所":["藝術"],"音樂學系":["藝術"],"視覺藝術與設計學系":["藝術"],"戲劇創作與應用學系":["藝術"],"行政管理學系":["商管"],"經營與管理學系":["商管"]};
+const LEGACY_FIELD={"資訊工程":"資訊","資訊相關":"資訊","電機工程":"電機電子","電子工程":"電機電子","電機電子相關":"電機電子"};
+// null＝沒選系所無法判斷；true／false＝你的系所屬不屬於公告限制的領域
+function deptFits(dept,req){
+  if(!req||req===UNK) return true;
+  if(!dept) return null;
+  const mine=DEPT_TAGS[dept]||[];
+  return req.split("、").some(t=>mine.includes(LEGACY_FIELD[t]||t));
+}
 // 舊版是自由輸入的文字：能對上名單就沿用，對不上就當作「不限」
 const normDept=x=>{x=String(x||"").trim();if(ALL_DEPTS.includes(x)) return x;const k=x.replace(/學系|系所|系$/g,"");return k?(ALL_DEPTS.find(d=>d.includes(k))||""):""};
 const DAY=864e5, UNK="未偵測";
@@ -580,14 +590,6 @@ const daysTo=iso=>iso?Math.round((Date.parse(iso)-Date.parse(todayTW()))/DAY):nu
 const normPlace=x=>(x||"").replaceAll("台","臺").trim();
 const pyRound=x=>{const r=Math.round(x);return(Math.abs(x%1)===.5&&r%2!==0)?r-1:r};
 const POV_PROOF="需要清寒/弱勢證明",POV_QUAL="有清寒/弱勢資格（證明方式需確認）";
-function majorMatches(um,req){
-  if(req===UNK) return true;
-  const u=um.replaceAll("學系","").replaceAll("系","");
-  if(req.includes("資訊工程")&&(u.includes("資訊工程")||u.includes("資工"))) return true;
-  if(req.includes("資訊相關")&&(u.includes("資訊")||u.includes("資工"))) return true;
-  if(req.includes("電機工程")||req.includes("電子工程")||req.includes("電機電子相關")) return u.includes("電機")||u.includes("電子");
-  return false;
-}
 function evaluate(it,p){
   const f=p.att?it.with_att:it.no_att;
   const fails=[],warns=[];let checks=0,passed=0;
@@ -603,8 +605,9 @@ function evaluate(it,p){
   }
   if(f.indigenous_requirement!==UNK) check(p.ind,"限原住民/原住民族身分");
   if(f.major_requirement!==UNK){
-    if(!p.dept) warns.push(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`);
-    else check(majorMatches(p.dept,f.major_requirement),`科系限制為 ${f.major_requirement}，你的科系為 ${p.dept}`);
+    const fit=deptFits(p.dept,f.major_requirement);
+    if(fit===null) warns.push(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`);
+    else if(!fit) warns.push(`公告似乎限定「${f.major_requirement}」領域，你的科系是${p.dept}，請自行確認`);
   }
   if(f.needs_manual_check) warns.push("附件可能無法完整自動讀取");
   let score=checks===0?100:pyRound(passed/checks*100);
