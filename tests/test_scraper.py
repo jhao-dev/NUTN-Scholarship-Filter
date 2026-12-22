@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scraper"))
 sys.argv = ["test", str(ROOT / "app.py")]  # scrape.py 匯入時會讀這個路徑
 
 import external  # noqa: E402
+import grades  # noqa: E402
 import majors  # noqa: E402
 import health  # noqa: E402
 import notify  # noqa: E402
@@ -182,6 +183,36 @@ class Stages(unittest.TestCase):
         self.assertTrue(stages.stage_fits("博士班", "碩士班、博士班"))
 
 
+class Grades(unittest.TestCase):
+    def test_detects(self):
+        d = grades.detect_grades
+        self.assertEqual(d("學士班之二年級以上，具有正式學籍者"), [2, 3, 4])
+        self.assertEqual(d("就讀大學日間部三年級(含)以上學生"), [3, 4])
+        self.assertEqual(d("大學部各系二至四年級"), [2, 3, 4])
+        self.assertEqual(d("大二-大四舊生組"), [2, 3, 4])
+        self.assertEqual(d("國內公私立大學院校二年級至研究所在學學生"), [2, 3, 4])
+        self.assertEqual(d("（不含研究所、進修部及一年級新生）"), [2, 3, 4])
+        self.assertEqual(d("（不含應屆畢業生、公費生）"), [1, 2, 3])
+        self.assertEqual(d("大專院校 2 至 4 年級"), [2, 3, 4])
+
+    def test_ignores_other_schools(self):
+        d = grades.detect_grades
+        self.assertIsNone(d("公、私立大學、五專四年級以上（含二專、研究所）"))
+        self.assertIsNone(d("研究所碩博士三年級以上學生不在此限"))
+        self.assertIsNone(d("國中二年級(含)以上、高中職(含專科三年級)學生"))
+        self.assertIsNone(d("五年制專科學校一至三年級"))
+        self.assertIsNone(d("二技一至二年級學生屬大專組"))
+        self.assertIsNone(d("不包括一年級上學期、空中大學"))  # 只排除上學期
+        self.assertIsNone(d("大一新生以高三成績計算，修業年限最後一年之前一學年在學學生"))
+
+    def test_fits(self):
+        self.assertTrue(grades.grade_fits("三年級", "二、三、四年級"))
+        self.assertTrue(grades.grade_fits("四年級以上", "二、三、四年級"))
+        self.assertFalse(grades.grade_fits("一年級", "二、三、四年級"))
+        self.assertIsNone(grades.grade_fits("", "二、三、四年級"))
+        self.assertTrue(grades.grade_fits("", "未偵測"))
+
+
 class Notify(unittest.TestCase):
     PROFILE = {"city": "新竹市", "dept": "資訊工程學系", "gpa": 80, "conduct": 85}
 
@@ -228,6 +259,16 @@ class Notify(unittest.TestCase):
         self.assertEqual(notify.match_nutn(it, dict(self.PROFILE, stage="大學部"), rules), "符合")
         self.assertEqual(notify.match_nutn(it, dict(self.PROFILE, stage="碩士班"), rules), "不符合")
         self.assertEqual(notify.match_nutn(it, self.PROFILE, rules), "可能符合（需確認）")  # 沒設定階段：請你確認
+
+    def test_grade_filter(self):
+        rules = notify.load_rules()
+        it = self.item("1")
+        it["with_att"]["grade_requirement"] = "二、三、四年級"
+        ok = dict(self.PROFILE, stage="大學部", grade="三年級")
+        self.assertEqual(notify.match_nutn(it, ok, rules), "符合")
+        self.assertEqual(notify.match_nutn(it, dict(ok, grade="一年級"), rules), "不符合")
+        self.assertEqual(notify.match_nutn(it, dict(ok, grade=""), rules), "可能符合（需確認）")
+        self.assertEqual(notify.match_nutn(it, dict(ok, stage="碩士班", grade="一年級"), rules), "符合")  # 碩博士不看年級
 
     def test_soon_reminder(self):
         def at(no, days, residency="未偵測"):

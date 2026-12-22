@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from majors import detect_fields
+from grades import detect_grades, grade_label
 from stages import detect_stages, stage_label
 
 HERE = Path(__file__).resolve().parent
@@ -58,6 +59,11 @@ NOTICE_TITLE = [
     r"漏洞預警", r"資安(?:通報|警訊|預警)",  # 資訊安全通報，不是獎助學金
     r"留意.{0,8}權益", r"宣導",  # 只是提醒權益、宣導政策，沒有可申請的項目
 ]
+
+
+def limits(text):
+    """就學階段、年級限制（app.py 沒有這兩項，由這裡補上）。"""
+    return {"stage_requirement": stage_label(detect_stages(text)), "grade_requirement": grade_label(detect_grades(text))}
 
 
 def is_notice_only(obj):
@@ -193,8 +199,8 @@ def main():
                 "detail": obj.detail[:DETAIL_MAX],
                 "attachment_text": obj.attachment_text[:ATT_MAX],
                 "attachment_names": obj.attachment_names,
-                "with_att": {**pick(obj), "stage_requirement": stage_label(detect_stages(f"{obj.title}\n{obj.detail}\n{obj.attachment_text}"))},
-                "no_att": {**pick(plain), "stage_requirement": stage_label(detect_stages(f"{plain.title}\n{plain.detail}"))},
+                "with_att": {**pick(obj), **limits(f"{obj.title}\n{obj.detail}\n{obj.attachment_text}")},
+                "no_att": {**pick(plain), **limits(f"{plain.title}\n{plain.detail}")},
             })
         except Exception as e:  # noqa: BLE001
             errors.append(f"{label}: {e}")
