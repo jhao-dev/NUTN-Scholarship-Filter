@@ -1,5 +1,6 @@
 """抓取與判斷規則的測試（不連網）。執行：python -m unittest discover tests"""
 import json
+import re
 import sys
 import tempfile
 import types
@@ -12,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scraper"))
 sys.argv = ["test", str(ROOT / "app.py")]  # scrape.py 匯入時會讀這個路徑
 
 import external  # noqa: E402
+import majors  # noqa: E402
 import health  # noqa: E402
 import notify  # noqa: E402
 import scrape  # noqa: E402
@@ -123,6 +125,38 @@ class Health(unittest.TestCase):
         self.assertEqual(len(self.run_check("skipped", "skipped", [])), 2)
 
 
+class Majors(unittest.TestCase):
+    def test_detects_fields_not_names(self):
+        d = majors.detect_fields
+        self.assertEqual(d("就讀國內大專院校工程及工程業學門、農業學門相關系所之學生"), "工程、生命科學")
+        self.assertEqual(d("現就讀於國立大學工、商、資訊相關學系日間部之本國學生"), "資訊、工程、商管")
+        self.assertEqual(d("就讀下列相關科系：\n電機領域：電機工程、自動控制相關科系"), "電機電子、工程")
+
+    def test_ignores_non_limits(self):
+        d = majors.detect_fields
+        self.assertEqual(d("科系不限，有志從事金融行業者"), "未偵測")
+        self.assertEqual(d("身障學生得不採計健康與體育領域成績"), "未偵測")
+        self.assertEqual(d("其中就讀化學、化工材料相關科系者，獎學金加碼為每人15,000元"), "未偵測")
+        self.assertEqual(d("就讀學校 科系 年級 □大學 填寫電機系"), "未偵測")
+        self.assertEqual(d("教育部補助，就讀大學相關科系"), "未偵測")
+
+    def test_fits(self):
+        self.assertTrue(majors.dept_fits("資訊工程學系", "電機電子、工程"))  # 同屬工程領域
+        self.assertFalse(majors.dept_fits("音樂學系", "電機電子、工程"))
+        self.assertIsNone(majors.dept_fits("", "工程"))
+        self.assertTrue(majors.dept_fits("", "未偵測"))
+        self.assertTrue(majors.dept_fits("電機工程學系", "電子工程"))  # 舊版資料的寫法
+
+    def test_site_and_python_agree(self):
+        html = (ROOT / "web/public/index.html").read_text(encoding="utf-8")
+        site_tags = json.loads(re.search(r"const DEPT_TAGS=(\{.*?\});", html)[1])
+        site_legacy = json.loads(re.search(r"const LEGACY_FIELD=(\{.*?\});", html)[1])
+        self.assertEqual(site_tags, majors.DEPT_TAGS)
+        self.assertEqual(site_legacy, majors.LEGACY)
+        listed = re.findall(r'"([^"]+(?:學系|研究所))"', re.search(r"const DEPTS=\[(.*?)\];\s*const ALL_DEPTS", html, re.S)[1])
+        self.assertEqual(sorted(listed), sorted(majors.DEPT_TAGS))  # 選單的系所都有領域資料
+
+
 class Notify(unittest.TestCase):
     PROFILE = {"city": "新竹市", "dept": "資訊工程學系", "gpa": 80, "conduct": 85}
 
@@ -153,6 +187,9 @@ class Notify(unittest.TestCase):
         locked["with_att"]["major_requirement"] = "電機工程"
         self.assertEqual(notify.match_nutn(locked, free, rules), "可能符合（需確認）")
         self.assertEqual(notify.match_nutn(self.item("2"), free, rules), "符合")
+        # 公告限定的領域不是你的系所：不擋掉，請你確認
+        self.assertEqual(notify.match_nutn(locked, dict(self.PROFILE, dept="音樂學系", city="高雄市"), rules), "可能符合（需確認）")
+        self.assertEqual(notify.match_nutn(locked, dict(self.PROFILE, dept="電機工程學系", city="高雄市"), rules), "符合")
         # 有選城市時，原本的判斷不變
         self.assertEqual(notify.match_nutn(self.item("3", "高雄市"), self.PROFILE, rules), "不符合")
         ext = {"residency": "臺南市", "stage": "", "grade": ""}

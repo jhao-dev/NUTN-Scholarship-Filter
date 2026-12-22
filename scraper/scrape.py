@@ -16,6 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from majors import detect_fields
+
 HERE = Path(__file__).resolve().parent
 APP_PY = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / "app.py"
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else HERE.parent / "data" / "scholarships.json"
@@ -167,6 +169,7 @@ def main():
                 obj.deadline = f"{found.year}年{found.month}月{found.day}日"
             enrich_requirements(obj)
             add_short_residency(obj)
+            obj.major_requirement = detect_fields(f"{obj.title}\n{obj.detail}\n{obj.attachment_text}")
             dl = found or parse_date_loose(obj.deadline)
 
             # 「不解析附件」版本：同樣的規則、但不看附件文字（對應網站上的開關）
@@ -175,6 +178,7 @@ def main():
             analyze_requirements(plain)
             enrich_requirements(plain)
             add_short_residency(plain)
+            plain.major_requirement = detect_fields(f"{plain.title}\n{plain.detail}")
 
             items.append({
                 "idx": idx,

@@ -14,6 +14,8 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from majors import dept_fits
+
 HERE = Path(__file__).resolve().parent
 TW = timezone(timedelta(hours=8))
 
@@ -51,17 +53,18 @@ def match_nutn(item, p, ns):
     fields = dict(item["with_att"])
     obj = ns["Scholarship"](title=item["title"], **fields)
     city, dept = p.get("city") or "", p.get("dept") or ""
-    unsure = False  # 戶籍或科系選「不限」、而公告剛好有限制：不能擋掉，但要請你確認
+    unsure = False  # 戶籍或科系選「不限」、或公告限定的領域不是你的系所：不擋掉，但要請你確認
     if not city and fields.get("residency_requirement", "未偵測") != "未偵測":
         city, unsure = fields["residency_requirement"].split("、")[0], True
-    if not dept and fields.get("major_requirement", "未偵測") != "未偵測":
-        dept, unsure = fields["major_requirement"], True
+    if dept_fits(dept, fields.get("major_requirement", "未偵測")) is not True:
+        unsure = True
+    obj.major_requirement = "未偵測"  # 科系改由上面用領域比對，不交給 app.py 的舊規則
     ns["evaluate_match"](
         obj,
         user_academic=float(p["gpa"]), user_conduct=float(p["conduct"]),
         has_poverty_proof=bool(p.get("low")),
         allow_poverty_qualification_unknown=bool(p.get("unsure", True)),
-        user_residency=city, is_indigenous=bool(p.get("ind")), user_major=dept,
+        user_residency=city, is_indigenous=bool(p.get("ind")), user_major=dept or "",
     )
     return "可能符合（需確認）" if unsure and obj.match == "符合" else obj.match
 
