@@ -232,7 +232,16 @@ footer a{color:var(--accent)}
 .cal-dots{display:none;gap:3px;flex-wrap:wrap;justify-content:center}
 .cal-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .cal-dot.b-maybe{background:var(--warn)}.cal-dot.b-no{background:var(--bad)}
-.cal-legend{display:flex;gap:16px;margin:12px 0 8px;color:var(--sub);font-size:13px}
+.cal-chip.acad{color:var(--ink);background:var(--accent-soft);border-left-color:var(--accent)}
+.cal-chip.acad.cont{min-height:20px;border-left:0;border-radius:0;margin-left:-8px;margin-right:-8px}
+.cal-dot.acad{background:var(--accent)}
+.cal-toggle{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink);font-weight:700}
+.cal-toggle input{accent-color:var(--accent);width:16px;height:16px}
+.cal-toggle:focus-within{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.cal-sub{margin:26px 0 8px;font-size:16px}
+.agenda-title.plain{cursor:default}.agenda-title.plain:hover{color:var(--ink)}
+.cal-src{margin:10px 0 0;color:var(--sub);font-size:13px}.cal-src a{color:var(--accent)}
+.cal-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:12px 0 8px;color:var(--sub);font-size:13px}
 .cal-legend .cal-dot{margin-right:6px}
 .agenda{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .agenda li{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:14px;align-items:baseline;padding:13px 4px;border-bottom:1px solid var(--line)}
@@ -783,6 +792,41 @@ function renderCards(){
   $("cards").innerHTML=rows.length?rows.map(card).join(""):`<div class="empty" style="grid-column:1/-1">這裡沒有公告。試著清除搜尋或放寬篩選，或改選「全部公告」重新分析。</div>`;
 }
 /* 申請日曆：沿用目前的搜尋與篩選結果，把截止日排成月曆 */
+/* 校曆重點：只收選課、棄選、考試週、宿舍開關齋、休學與轉系等學生會用到的日期。
+   來源：教務處「115學年度第1、2學期行事曆」https://academic.nutn.edu.tw/upload/cht/152/3937_file_1.pdf
+   （114 學年度第 8 次行政會議通過；以學校公告為準）。116 學年度行事曆尚未公布，公布後補上。 */
+const ACAD_SRC="https://academic.nutn.edu.tw/upload/cht/152/3937_file_1.pdf";
+/*ACAD-START*/const ACAD=[
+{"s":"2026-08-24","e":"2026-08-26","t":"選課第1階段（線上選課）"},
+{"s":"2026-08-29","e":"2026-08-29","t":"宿舍開齋"},
+{"s":"2026-08-31","e":"2026-09-02","t":"選課第2階段（線上選課）"},
+{"s":"2026-09-07","e":"2026-09-07","t":"開學日"},
+{"s":"2026-09-07","e":"2026-09-13","t":"選課第3階段（自由加退選）"},
+{"s":"2026-09-14","e":"2026-09-16","t":"選課第4階段（特殊加選、確認選課）"},
+{"s":"2026-10-12","e":"2026-11-22","t":"棄選期間"},
+{"s":"2026-11-02","e":"2026-11-07","t":"期中考試週","n":"教師若另訂日期，從其規定"},
+{"s":"2026-12-28","e":"2026-12-30","t":"下學期選課第1階段（線上選課）"},
+{"s":"2026-12-31","e":"2026-12-31","t":"休學申請截止"},
+{"s":"2027-01-04","e":"2027-01-09","t":"期末考試週","n":"教師若另訂日期，從其規定"},
+{"s":"2027-01-09","e":"2027-01-10","t":"宿舍關齋"},
+{"s":"2027-01-10","e":"2027-01-10","t":"寒假開始"},
+{"s":"2027-01-11","e":"2027-01-13","t":"下學期選課第2階段（線上選課）"},
+{"s":"2027-02-20","e":"2027-02-20","t":"宿舍開齋"},
+{"s":"2027-02-22","e":"2027-02-22","t":"開學日"},
+{"s":"2027-02-22","e":"2027-02-28","t":"選課第3階段（自由加退選）"},
+{"s":"2027-03-01","e":"2027-03-03","t":"選課第4階段（特殊加選、確認選課）"},
+{"s":"2027-03-29","e":"2027-05-09","t":"棄選期間"},
+{"s":"2027-04-19","e":"2027-04-24","t":"期中考試週","n":"教師若另訂日期，從其規定"},
+{"s":"2027-06-05","e":"2027-06-05","t":"畢業典禮"},
+{"s":"2027-06-18","e":"2027-06-18","t":"休學申請截止"},
+{"s":"2027-06-21","e":"2027-06-25","t":"轉系（所）申請"},
+{"s":"2027-06-21","e":"2027-06-26","t":"期末考試週","n":"教師若另訂日期，從其規定"},
+{"s":"2027-06-26","e":"2027-06-27","t":"宿舍關齋"},
+{"s":"2027-06-27","e":"2027-06-27","t":"暑假開始"}
+]/*ACAD-END*/;
+let ACAD_ON=true;
+const acadOn=iso=>ACAD.filter(a=>a.s<=iso&&iso<=a.e);
+const md=iso=>`${+iso.slice(5,7)}/${+iso.slice(8)}`;
 let CAL="";
 const WD=["日","一","二","三","四","五","六"];
 const isoOf=t=>new Date(t).toISOString().slice(0,10);
@@ -801,21 +845,30 @@ function renderCalendar(rows){
     const t=start+i*DAY,iso=isoOf(t),inMonth=iso.slice(0,7)===CAL,ev=inMonth?(by[iso]||[]):[];
     const chips=ev.slice(0,2).map(r=>`<a class="cal-chip ${CLS[r.match]}" href="${esc(r.it.url)}" target="_blank" rel="noopener noreferrer" title="${esc(r.it.title)}">${esc(r.it.title)}</a>`).join("")
       +(ev.length>2?`<span class="cal-more">+${ev.length-2}</span>`:"");
-    const dots=ev.slice(0,4).map(r=>`<i class="cal-dot ${CLS[r.match]}"></i>`).join("");
-    const label=`${+iso.slice(5,7)}月${+iso.slice(8)}日${ev.length?`，${ev.length} 項截止`:""}`;
-    cells+=`<div class="cal-cell${inMonth?"":" other"}${iso===today?" today":""}" role="gridcell" aria-label="${label}"><span class="cal-day">${+iso.slice(8)}</span><div class="cal-dots">${dots}</div><div class="cal-chips">${chips}</div></div>`;
+    const ac=inMonth&&ACAD_ON?acadOn(iso):[];
+    const dow=new Date(t).getUTCDay();
+    // 跨多天的項目：開始日、每週日、每月 1 號顯示文字，其餘天只畫色帶
+    const acChips=ac.map(a=>{const show=iso===a.s||dow===0||iso.slice(8)==="01";
+      return show?`<span class="cal-chip acad" title="${esc(a.t)}（${md(a.s)}${a.e>a.s?"–"+md(a.e):""}）${a.n?"；"+esc(a.n):""}">${esc(a.t)}</span>`:`<span class="cal-chip acad cont" aria-hidden="true"></span>`}).join("");
+    const dots=ac.map(()=>`<i class="cal-dot acad"></i>`).join("")+ev.slice(0,4).map(r=>`<i class="cal-dot ${CLS[r.match]}"></i>`).join("");
+    const label=`${+iso.slice(5,7)}月${+iso.slice(8)}日${ev.length?`，${ev.length} 項截止`:""}${ac.map(a=>"，"+a.t).join("")}`;
+    cells+=`<div class="cal-cell${inMonth?"":" other"}${iso===today?" today":""}" role="gridcell" aria-label="${label}"><span class="cal-day">${+iso.slice(8)}</span><div class="cal-dots">${dots}</div><div class="cal-chips">${acChips}${chips}</div></div>`;
   }
   const monthDays=Object.keys(by).filter(d=>d.slice(0,7)===CAL).sort();
   const agenda=monthDays.length?`<ul class="agenda">${monthDays.map(d=>by[d].map(r=>{
     const g=daysTo(d),when=g<0?"已截止":g===0?"今天截止":`剩 ${g} 天`;
     return `<li><span class="agenda-date">${+d.slice(5,7)}/${+d.slice(8)}<small>週${WD[new Date(Date.parse(d)).getUTCDay()]}</small></span><a class="agenda-title" href="${esc(r.it.url)}" target="_blank" rel="noopener noreferrer">${esc(r.it.title)}</a><span class="agenda-meta"><i class="cal-dot ${CLS[r.match]}"></i>${esc(r.match)} · ${when}</span></li>`}).join("")).join("")}</ul>`
     :`<div class="empty">這個月沒有截止的公告。</div>`;
+  const mStart=`${CAL}-01`,mEnd=`${CAL}-31`;
+  const acadList=ACAD_ON?(()=>{const xs=ACAD.filter(a=>a.s<=mEnd&&a.e>=mStart).sort((a,b)=>a.s.localeCompare(b.s));
+    return xs.length?`<h3 class="cal-sub">校曆重點</h3><ul class="agenda">${xs.map(a=>`<li><span class="agenda-date">${md(a.s)}${a.e>a.s?`<small>–${md(a.e)}</small>`:""}</span><span class="agenda-title plain">${esc(a.t)}</span><span class="agenda-meta">${a.n?esc(a.n):""}</span></li>`).join("")}</ul><p class="cal-src">資料來自<a href="${ACAD_SRC}" target="_blank" rel="noopener noreferrer">教務處 115 學年度行事曆</a>，實際日期以學校公告為準。</p>`:""})():"";
   const nodate=undated.length?`<details style="margin-top:16px"><summary>沒有明確截止日（${undated.length} 則）</summary><ul>${undated.map(r=>`<li><a href="${esc(r.it.url)}" target="_blank" rel="noopener noreferrer">${esc(r.it.title)}</a> · ${esc(r.it.deadline)}</li>`).join("")}</ul></details>`:"";
   box.innerHTML=`<div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-cal="prev">‹ 上月</button><div class="cal-title">${y} 年 ${m} 月</div><button type="button" class="btn btn-ghost btn-sm" data-cal="near">最近截止</button><button type="button" class="btn btn-ghost btn-sm" data-cal="next">下月 ›</button></div>
     <div class="cal-grid" role="grid" aria-label="${y}年${m}月 截止日曆">${WD.map(w=>`<div class="cal-head" role="columnheader">${w}</div>`).join("")}${cells}</div>
-    <div class="cal-legend"><span><i class="cal-dot b-ok"></i>符合</span><span><i class="cal-dot b-maybe"></i>可能符合</span><span><i class="cal-dot b-no"></i>不符合</span></div>${agenda}${nodate}`;
+    <div class="cal-legend"><label class="cal-toggle"><input type="checkbox" data-acad ${ACAD_ON?"checked":""}> 顯示校曆重點</label><span><i class="cal-dot acad"></i>校曆</span><span><i class="cal-dot b-ok"></i>符合</span><span><i class="cal-dot b-maybe"></i>可能符合</span><span><i class="cal-dot b-no"></i>不符合</span></div>${agenda}${acadList}${nodate}`;
   box._nearest=nearest;
 }
+$("calendar").addEventListener("change",e=>{if(e.target.matches("[data-acad]")){ACAD_ON=e.target.checked;renderCards()}});
 $("calendar").addEventListener("click",e=>{
   const b=e.target.closest("[data-cal]");if(!b)return;
   const k=b.dataset.cal;
