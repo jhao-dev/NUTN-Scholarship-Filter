@@ -825,7 +825,9 @@ const ACAD_SRC="https://academic.nutn.edu.tw/upload/cht/152/3937_file_1.pdf";
 {"s":"2027-06-27","e":"2027-06-27","t":"暑假開始"}
 ]/*ACAD-END*/;
 let ACAD_ON=true;
-const acadOn=iso=>ACAD.filter(a=>a.s<=iso&&iso<=a.e);
+// 超過 7 天的長期間（例如棄選期間）只標開始與結束那天，避免每天都有標記
+const acadLong=a=>(Date.parse(a.e)-Date.parse(a.s))/DAY>7;
+const acadOn=iso=>ACAD.filter(a=>a.s<=iso&&iso<=a.e&&(!acadLong(a)||iso===a.s||iso===a.e));
 const md=iso=>`${+iso.slice(5,7)}/${+iso.slice(8)}`;
 let CAL="";
 const WD=["日","一","二","三","四","五","六"];
@@ -848,10 +850,10 @@ function renderCalendar(rows){
     const ac=inMonth&&ACAD_ON?acadOn(iso):[];
     const dow=new Date(t).getUTCDay();
     // 跨多天的項目：開始日、每週日、每月 1 號顯示文字，其餘天只畫色帶
-    const acChips=ac.map(a=>{const show=iso===a.s||dow===0||iso.slice(8)==="01";
-      return show?`<span class="cal-chip acad" title="${esc(a.t)}（${md(a.s)}${a.e>a.s?"–"+md(a.e):""}）${a.n?"；"+esc(a.n):""}">${esc(a.t)}</span>`:`<span class="cal-chip acad cont" aria-hidden="true"></span>`}).join("");
+    const acChips=ac.map(a=>{const lg=acadLong(a),show=lg||iso===a.s||dow===0||iso.slice(8)==="01",nm=lg?a.t+(iso===a.s?" 開始":" 結束"):a.t;
+      return show?`<span class="cal-chip acad" title="${esc(a.t)}（${md(a.s)}${a.e>a.s?"–"+md(a.e):""}）${a.n?"；"+esc(a.n):""}">${esc(nm)}</span>`:`<span class="cal-chip acad cont" aria-hidden="true"></span>`}).join("");
     const dots=ac.map(()=>`<i class="cal-dot acad"></i>`).join("")+ev.slice(0,4).map(r=>`<i class="cal-dot ${CLS[r.match]}"></i>`).join("");
-    const label=`${+iso.slice(5,7)}月${+iso.slice(8)}日${ev.length?`，${ev.length} 項截止`:""}${ac.map(a=>"，"+a.t).join("")}`;
+    const label=`${+iso.slice(5,7)}月${+iso.slice(8)}日${ev.length?`，${ev.length} 項截止`:""}${ac.map(a=>"，"+a.t+(acadLong(a)?(iso===a.s?"開始":"結束"):"")).join("")}`;
     cells+=`<div class="cal-cell${inMonth?"":" other"}${iso===today?" today":""}" role="gridcell" aria-label="${label}"><span class="cal-day">${+iso.slice(8)}</span><div class="cal-dots">${dots}</div><div class="cal-chips">${acChips}${chips}</div></div>`;
   }
   const monthDays=Object.keys(by).filter(d=>d.slice(0,7)===CAL).sort();
