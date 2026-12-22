@@ -241,7 +241,7 @@ footer a{color:var(--accent)}
     <form class="panel" id="f" novalidate>
       <div class="grid2">
         <div><label class="f" for="city">戶籍地</label><select class="input" id="city"></select></div>
-        <div><label class="f" for="dept">科系關鍵字</label><input class="input" id="dept" type="text" placeholder="例如：資訊工程學系" autocomplete="off" value="資訊工程學系"></div>
+        <div><label class="f" for="dept">就讀科系</label><select class="input" id="dept"></select></div>
         <div class="nutn-only"><label class="f" for="gpa">學業平均成績</label>
           <div class="stepper"><input id="gpa" type="number" min="0" max="100" step="0.5" inputmode="decimal"><button type="button" class="step" data-t="gpa" data-d="-1" aria-label="減少學業成績">−</button><button type="button" class="step" data-t="gpa" data-d="1" aria-label="增加學業成績">+</button></div></div>
         <div class="nutn-only"><label class="f" for="conduct">操行成績</label>
@@ -361,6 +361,18 @@ footer a{color:var(--accent)}
 <script>
 const $=id=>document.getElementById(id);
 const CITIES=["新竹市","新竹縣","臺北市","新北市","桃園市","臺中市","臺南市","高雄市","基隆市","嘉義市","苗栗縣","彰化縣","南投縣","雲林縣","嘉義縣","屏東縣","宜蘭縣","花蓮縣","臺東縣","澎湖縣","金門縣","連江縣"];
+/* 南大系所（依學校組織規程；新增或改名時改這裡） */
+const DEPTS=[
+  ["教育學院",["教育學系","特殊教育學系","幼兒教育學系","體育學系","諮商與輔導學系"]],
+  ["人文學院",["文化與自然資源學系","國語文學系","英語學系"]],
+  ["理工學院",["機電系統工程研究所","應用數學系","數位學習科技學系","材料科學系","資訊工程學系","電機工程學系"]],
+  ["環境與生態學院",["綠色能源科技學系","生物科技學系","生態暨環境資源學系"]],
+  ["藝術學院",["動畫媒體設計研究所","音樂學系","視覺藝術與設計學系","戲劇創作與應用學系"]],
+  ["管理學院",["行政管理學系","經營與管理學系"]],
+];
+const ALL_DEPTS=DEPTS.flatMap(g=>g[1]);
+// 舊版是自由輸入的文字：能對上名單就沿用，對不上就當作「不限」
+const normDept=x=>{x=String(x||"").trim();if(ALL_DEPTS.includes(x)) return x;const k=x.replace(/學系|系所|系$/g,"");return k?(ALL_DEPTS.find(d=>d.includes(k))||""):""};
 const DAY=864e5, UNK="未偵測";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
@@ -375,12 +387,13 @@ applyTheme(store.get("theme"));
 $("theme").onclick=()=>{const n=isDark()?"light":"dark";store.set("theme",n);applyTheme(n)};
 
 /* ───── 表單 ───── */
-$("city").innerHTML=CITIES.map(c=>`<option>${c}</option>`).join("");
-const DEF={city:"新竹市",dept:"資訊工程學系",gpa:"80",conduct:"85",ind:false,low:false,unsure:true,limit:"0",att:true,show:"rec"};
+$("city").innerHTML=`<option value="">不限</option>`+CITIES.map(c=>`<option>${c}</option>`).join("");
+$("dept").innerHTML=`<option value="">不限</option>`+DEPTS.map(([g,l])=>`<optgroup label="${g}">${l.map(d=>`<option>${d}</option>`).join("")}</optgroup>`).join("");
+const DEF={city:"",dept:"",gpa:"80",conduct:"85",ind:false,low:false,unsure:true,limit:"0",att:true,show:"rec"};
 let prof={...DEF};
 try{Object.assign(prof,JSON.parse(store.get("profile2")||"{}"))}catch{}
 function fillForm(){
-  $("city").value=CITIES.includes(prof.city)?prof.city:DEF.city;$("dept").value=prof.dept;$("gpa").value=prof.gpa;$("conduct").value=prof.conduct;
+  $("city").value=CITIES.includes(prof.city)?prof.city:"";$("dept").value=normDept(prof.dept);$("gpa").value=prof.gpa;$("conduct").value=prof.conduct;
   $("ind").checked=!!prof.ind;$("low").checked=!!prof.low;$("unsure").checked=!!prof.unsure;$("limit").value=prof.limit;$("att").checked=!!prof.att;
   document.querySelector(`input[name=show][value=${prof.show==="all"?"all":"rec"}]`).checked=true;
   if(prof.stage) $("stage").value=prof.stage;
@@ -396,7 +409,7 @@ document.querySelectorAll(".step").forEach(b=>b.onclick=()=>{
 });
 function readForm(){
   const n=(id,def)=>{const v=parseFloat($(id).value);return Number.isFinite(v)?v:def};
-  return {city:$("city").value,dept:$("dept").value.trim(),gpa:Math.min(100,Math.max(0,n("gpa",0))),conduct:Math.min(100,Math.max(0,n("conduct",0))),
+  return {city:$("city").value,dept:$("dept").value,gpa:Math.min(100,Math.max(0,n("gpa",0))),conduct:Math.min(100,Math.max(0,n("conduct",0))),
     ind:$("ind").checked,low:$("low").checked,unsure:$("unsure").checked,
     limit:Math.min(500,Math.max(0,Math.floor(n("limit",0)))),att:$("att").checked,show:document.querySelector("input[name=show]:checked").value,
     stage:$("stage").value,extra:$("extra").value.trim(),
@@ -481,7 +494,10 @@ const STAGE_RE={"大學部":/大專|大學/,"碩士班":/研究所|碩士/,"博�
 function evalExt(it,p){
   const fails=[],warns=[];
   const open=v=>!v||/^(不拘|不限|無)/.test(v);
-  if(!open(it.residency)&&!tw(it.residency).includes(tw(p.city))) fails.push(`戶籍限制：${it.residency}`);
+  if(!open(it.residency)){
+    if(!p.city) warns.push(`戶籍限制：${it.residency}（你選「不限」，請自行確認）`);
+    else if(!tw(it.residency).includes(tw(p.city))) fails.push(`戶籍限制：${it.residency}`);
+  }
   if(!open(it.stage)&&!STAGE_RE[p.stage].test(it.stage)) fails.push(`學制限制：${it.stage}`);
   // 格式例如「智育: 不限　德育(操行): 80　體育: 不限　平均: 80」，各欄只讀自己後面的數字
   const num=label=>{const m=String(it.grade).match(new RegExp(label+"\\s*[:：]\\s*(\\d{2,3})"));return m?+m[1]:null};
@@ -582,10 +598,14 @@ function evaluate(it,p){
   else if(f.poverty_status===POV_QUAL&&!p.low){ p.unsure?warns.push("有清寒/弱勢資格限制，需再確認"):fails.push("有清寒/弱勢資格限制"); }
   if(f.residency_requirement!==UNK){
     const allowed=f.residency_requirement.split("、").map(normPlace);
-    check(allowed.includes(normPlace(p.city)),`戶籍限制為 ${f.residency_requirement}，你的戶籍為 ${p.city}`);
+    if(!p.city) warns.push(`戶籍限制為 ${f.residency_requirement}（你選「不限」，請自行確認）`);
+    else check(allowed.includes(normPlace(p.city)),`戶籍限制為 ${f.residency_requirement}，你的戶籍為 ${p.city}`);
   }
   if(f.indigenous_requirement!==UNK) check(p.ind,"限原住民/原住民族身分");
-  if(f.major_requirement!==UNK) check(majorMatches(p.dept,f.major_requirement),`科系限制為 ${f.major_requirement}，你的科系為 ${p.dept}`);
+  if(f.major_requirement!==UNK){
+    if(!p.dept) warns.push(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`);
+    else check(majorMatches(p.dept,f.major_requirement),`科系限制為 ${f.major_requirement}，你的科系為 ${p.dept}`);
+  }
   if(f.needs_manual_check) warns.push("附件可能無法完整自動讀取");
   let score=checks===0?100:pyRound(passed/checks*100);
   if(warns.length) score=Math.max(0,score-Math.min(15,5*warns.length));

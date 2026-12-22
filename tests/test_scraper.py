@@ -145,6 +145,20 @@ class Notify(unittest.TestCase):
         self.assertNotIn("@", body)
         self.assertNotIn("新竹", body)
 
+    def test_unlimited_city_and_dept(self):
+        """戶籍、科系選「不限」：有限制的公告不擋掉，改成請你確認；沒限制的照常算符合。"""
+        rules = notify.load_rules()
+        free = dict(self.PROFILE, city="", dept="")
+        locked = self.item("1", "高雄市")
+        locked["with_att"]["major_requirement"] = "電機工程"
+        self.assertEqual(notify.match_nutn(locked, free, rules), "可能符合（需確認）")
+        self.assertEqual(notify.match_nutn(self.item("2"), free, rules), "符合")
+        # 有選城市時，原本的判斷不變
+        self.assertEqual(notify.match_nutn(self.item("3", "高雄市"), self.PROFILE, rules), "不符合")
+        ext = {"residency": "臺南市", "stage": "", "grade": ""}
+        self.assertEqual(notify.match_external(ext, free), "可能符合（需確認）")
+        self.assertEqual(notify.match_external(ext, self.PROFILE), "不符合")
+
     def test_soon_reminder(self):
         def at(no, days, residency="未偵測"):
             it = self.item(no, residency)
