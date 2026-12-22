@@ -25,7 +25,7 @@ DEPT_TAGS = {
 LEGACY = {"資訊工程": "資訊", "資訊相關": "資訊", "電機工程": "電機電子", "電子工程": "電機電子", "電機電子相關": "電機電子"}
 
 FIELDS = [
-    ("資訊", r"資訊|資工|資通|電腦|軟體|人工智慧"),
+    ("資訊", r"資訊|資(?:[（(]通[）)])?訊|資工|資通|電腦|軟體|人工智慧"),
     ("電機電子", r"電機|電子|電力|電資|半導體|光電"),
     ("工程", r"工程|機械|土木|化工|自動化|建築|營建|工(?=、商)"),
     ("數理", r"數學|物理|化學|統計"),
@@ -43,6 +43,8 @@ _SCOPE = r"(?:相關)?(?:科系|學系|系所|系科|學門|領域|學類)"
 _RUN = re.compile(r"([\u4e00-\u9fff、，,及與或/()（）]{2,45}?)(?:等)?" + _SCOPE)
 _CUE = re.compile(r"限|僅|就讀|修讀|下列|相關(?:科)?系")
 _FORM = re.compile(r"[□＿_]|姓名|推薦函|蓋章|填寫|切結")  # 申請表格的欄位，不是資格條件
+# 標題像「彙整多項獎學金」的公告：裡面混了很多不同獎學金的條件，不能當成整則公告的限制
+_ROUNDUP = re.compile(r"彙整|接受捐助|各項獎(?:助)?學金|獎學金項目")
 _NOT_A_LIMIT = re.compile(r"加碼|加給|最多|最長|不限科系|科系不限|不限系所|系所不限|不拘|獎助領域|研究領域")
 
 
@@ -56,19 +58,27 @@ def _clauses(text):
 
 def detect_fields(text):
     """回傳「資訊、工程」這種領域標籤字串；看不出限制就回傳「未偵測」。
-    標籤太多（5 個以上）代表公告其實沒限制領域，也當作未偵測。"""
-    found = []
-    for clause in _clauses(text or ""):
+    標籤太多（5 個以上）代表公告其實沒限制領域，也當作未偵測。
+    寫成「非工、商相關科系」這種排除的，回傳「非工程、商管」（開頭有「非」，代表這些領域不行）。"""
+    text = text or ""
+    if _ROUNDUP.search(text.split("\n", 1)[0]):
+        return UNK
+    found, excluded = [], []
+    for clause in _clauses(text):
         if _FORM.search(clause) or _NOT_A_LIMIT.search(clause) or not _CUE.search(clause):
             continue
         for m in _RUN.finditer(clause):
             run = m.group(1)
-            if re.search(r"非|不", run):
+            negated = run.startswith("非")
+            if (not negated and re.search(r"非|不", run)) or (negated and re.search(r"不", run)):
                 continue
+            target = excluded if negated else found
             for label, pattern in FIELDS:
-                if label not in found and re.search(pattern, run):
-                    found.append(label)
-    return "、".join(found) if 0 < len(found) < 5 else UNK
+                if label not in target and re.search(pattern, run):
+                    target.append(label)
+    if found:  # 有明確指定的領域就以它為準
+        return "、".join(found) if len(found) < 5 else UNK
+    return "非" + "、".join(excluded) if 0 < len(excluded) < 5 else UNK
 
 
 def dept_tags(dept):
@@ -81,5 +91,7 @@ def dept_fits(dept, requirement):
         return True
     if not dept:
         return None
-    wanted = {LEGACY.get(t, t) for t in requirement.split("、")}
-    return bool(wanted & dept_tags(dept))
+    banned = requirement.startswith("非")
+    wanted = {LEGACY.get(t, t) for t in requirement.removeprefix("非").split("、")}
+    hit = bool(wanted & dept_tags(dept))
+    return not hit if banned else hit

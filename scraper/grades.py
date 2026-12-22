@@ -36,7 +36,8 @@ def detect_grades(text):
             if low <= high:
                 positive |= set(range(low, high + 1))
     for m in _EXCLUDE_CUE.finditer(text):
-        tail = re.split(r"[，,)）]", m[1])[0]
+        tail = re.sub(r"[（(][^）)]*[）)]", "", m[1])  # 括號裡的補充說明（例如「(學程)」）不算斷句
+        tail = re.split(r"[，,)）]", tail)[0]
         if _NOT_FIRST.search(tail):
             excluded.add(1)
         if _NOT_LAST.search(tail):
