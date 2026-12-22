@@ -198,6 +198,9 @@ footer a{color:var(--accent)}
 @media(max-width:900px){.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
 .filters2{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
 .filters2 .seg{flex-wrap:wrap}.filters2 .seg span{padding:7px 16px}
+.cnt{font-weight:700;font-size:12px;margin-left:2px}
+.cnt:empty{display:none}
+.flag.mine{background:var(--accent-soft);color:var(--ink)}
 .flags{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
 .flag{padding:3px 12px;border-radius:999px;font-size:12px;font-weight:700}
 .flag.urgent{background:var(--bad-bg);color:var(--bad)}
@@ -318,9 +321,10 @@ footer a{color:var(--accent)}
       <div class="filters2">
         <div class="seg" role="radiogroup" aria-label="追蹤清單">
           <label><input type="radio" name="mark" value="" checked><span>全部</span></label>
-          <label><input type="radio" name="mark" value="fav"><span>收藏</span></label>
-          <label><input type="radio" name="mark" value="done"><span>已申請</span></label>
-          <label><input type="radio" name="mark" value="no"><span>不適用</span></label>
+          <label><input type="radio" name="mark" value="fav"><span>☆ 收藏 <b class="cnt" data-cnt="fav"></b></span></label>
+          <label><input type="radio" name="mark" value="plan"><span>想申請 <b class="cnt" data-cnt="plan"></b></span></label>
+          <label><input type="radio" name="mark" value="done"><span>已申請 <b class="cnt" data-cnt="done"></b></span></label>
+          <label><input type="radio" name="mark" value="no"><span>不適用 <b class="cnt" data-cnt="no"></b></span></label>
         </div>
         <button class="btn btn-ghost btn-sm" id="share" type="button" title="連結內含你填的條件">複製分享連結</button>
       </div>
@@ -387,7 +391,8 @@ function deptFits(dept,req){
   if(!req||req===UNK) return true;
   if(!dept) return null;
   const mine=DEPT_TAGS[dept]||[];
-  return req.split("、").some(t=>mine.includes(LEGACY_FIELD[t]||t));
+  const banned=req.startsWith("非"),hit=req.replace(/^非/,"").split("、").some(t=>mine.includes(LEGACY_FIELD[t]||t));
+  return banned?!hit:hit;   // 「非工程、商管」代表這些領域不行
 }
 // 舊版是自由輸入的文字：能對上名單就沿用，對不上就當作「不限」
 const normDept=x=>{x=String(x||"").trim();if(ALL_DEPTS.includes(x)) return x;const k=x.replace(/學系|系所|系$/g,"");return k?(ALL_DEPTS.find(d=>d.includes(k))||""):""};
@@ -630,7 +635,7 @@ function evaluate(it,p){
   if(f.major_requirement!==UNK){
     const fit=deptFits(p.dept,f.major_requirement);
     if(fit===null) warn(`科系限制為 ${f.major_requirement}（你選「不限」，請自行確認）`,"科系未選");
-    else if(!fit) warn(`公告似乎限定「${f.major_requirement}」領域，你的科系是${p.dept}，請自行確認`,"科系領域可能不同");
+    else if(!fit) warn(f.major_requirement.startsWith("非")?`公告似乎排除「${f.major_requirement.slice(1)}」領域，你的科系是${p.dept}，請自行確認`:`公告似乎限定「${f.major_requirement}」領域，你的科系是${p.dept}，請自行確認`,"科系領域可能不同");
   }
   if(f.needs_manual_check) warn("附件可能無法完整自動讀取","附件讀不全");
   let score=checks===0?100:pyRound(passed/checks*100);
@@ -665,9 +670,14 @@ const reportLink=(title,url)=>{
 };
 
 /* 收藏與申請追蹤（只存在這個瀏覽器） */
-let MARKS={};
+let MARKS={},STARS={};   // MARKS：想申請 plan／已申請 done／不適用 no（三選一）；STARS：星號收藏（可和上面並存）
 try{MARKS=JSON.parse(store.get("marks")||"{}")||{}}catch{}
+try{STARS=JSON.parse(store.get("stars")||"{}")||{}}catch{}
+for(const k of Object.keys(MARKS)) if(MARKS[k]==="fav"){STARS[k]=1;delete MARKS[k]}   // 舊版的「收藏」搬到星號
+const saveMarks=()=>{store.set("marks",JSON.stringify(MARKS));store.set("stars",JSON.stringify(STARS))};
 const markOf=r=>MARKS[r.it.board_no]||"";
+const starOf=r=>!!STARS[r.it.board_no];
+const inList=(r,k)=>k==="fav"?starOf(r):markOf(r)===k;
 const postedTime=it=>{const m=String(it.posted_date).match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);return m?Date.UTC(+m[1],m[2]-1,+m[3]):0};
 const isNew=it=>{const t=postedTime(it);return !!t&&Date.parse(todayTW())-t<=7*DAY};
 const isUrgent=r=>r.days!==null&&r.days>=0&&r.days<=7;
@@ -681,8 +691,9 @@ function card(r){
   const why=r.chips.slice(0,3).map(c=>`<span class="tag ${c.neg?"neg":"q"}" title="${esc(c.msg)}">${esc(c.t)}</span>`).join("")
     +(r.chips.length>3?`<span class="tag" title="${esc(r.chips.slice(3).map(c=>c.msg).join("；"))}">＋${r.chips.length-3}</span>`:"");
   const unk=f.amount==="金額未辨識";
-  const flags=(isUrgent(r)?`<span class="flag urgent">${r.days===0?"今天截止":`只剩 ${r.days} 天`}</span>`:"")+(isNew(it)?`<span class="flag new">NEW</span>`:"");
-  const mb=(k,t)=>`<button type="button" class="btn btn-ghost btn-sm" data-mark="${k}" data-id="${id}" aria-pressed="${m===k}">${t}</button>`;
+  const mineLabel={plan:"想申請",done:"已申請"}[m];
+  const flags=(mineLabel?`<span class="flag mine">${mineLabel}</span>`:"")+(isUrgent(r)?`<span class="flag urgent">${r.days===0?"今天截止":`只剩 ${r.days} 天`}</span>`:"")+(isNew(it)?`<span class="flag new">NEW</span>`:"");
+  const mb=(k,t)=>`<button type="button" class="btn btn-ghost btn-sm" data-mark="${k}" data-id="${id}" aria-pressed="${k==="fav"?starOf(r):m===k}">${t}</button>`;
   return `<article class="card ${isUrgent(r)?"urgent":""} ${m==="no"?"dim":""}">
     <div class="card-top"><span class="badge ${CLS[r.match]}">${esc(r.match)}</span><span class="score">${r.score}<small>% 相符</small></span></div>
     ${flags?`<div class="flags">${flags}</div>`:""}
@@ -690,7 +701,7 @@ function card(r){
     <h3><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a></h3>
     <div class="meta"><span>截止 ${esc(it.deadline)}</span><span class="dot"></span><span>${esc(daysText(r))}</span><span class="dot"></span><span>${esc(f.difficulty)}</span></div>
     <div class="tags">${why}${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
-    <div class="card-foot acts">${mb("fav","☆ 收藏")}${mb("done","✓ 已申請")}${mb("no","不適用")}
+    <div class="card-foot acts">${mb("fav",starOf(r)?"★ 已收藏":"☆ 收藏")}${mb("plan","想申請")}${mb("done","✓ 已申請")}${mb("no","不適用")}
       ${it.deadline_iso?`<button type="button" class="btn btn-ghost btn-sm" data-ics="${id}">加入行事曆</button>`:""}
       <a class="btn btn-ghost btn-sm" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">查看原公告 ↗</a>
       ${reportLink(it.title,it.url)}</div>
@@ -708,16 +719,19 @@ function renderCards(){
   const q=$("cq").value,sort=$("sort").value,days=+$("fdays").value,way=$("fway").value,amt=+$("famt").value;
   const mark=document.querySelector("input[name=mark]:checked").value;
   // 收藏／已申請／不適用清單要看得到「不符合」的公告，所以從全部結果挑
-  let rows=(mark?ALL:VIEW).filter(r=>mark?markOf(r)===mark:markOf(r)!=="no");
+  for(const el of document.querySelectorAll("[data-cnt]")){const n=ALL.filter(r=>inList(r,el.dataset.cnt)).length;el.textContent=n||""}
+  let rows=(mark?ALL:VIEW).filter(r=>mark?inList(r,mark):markOf(r)!=="no");
   rows=rows.filter(r=>(!q.trim()||matchQuery(r,q))
     &&(!days||(r.days!==null&&r.days<=days))
     &&(!way||(way==="self"?/自行申請/:/學校(收件|送件)/).test(r.it.title))
     &&(!amt||amountMax(r)>=amt));
-  if(sort==="deadline") rows=rows.slice().sort((a,b)=>(a.days??99999)-(b.days??99999));
+  const sortBy=mark==="plan"&&sort==="rec"?"deadline":sort;   // 想申請清單預設照截止日排，先處理最急的
+  if(sortBy==="deadline") rows=rows.slice().sort((a,b)=>(a.days??99999)-(b.days??99999));
   if(sort==="amount") rows=rows.slice().sort((a,b)=>amountMax(b)-amountMax(a));
   if(sort==="new") rows=rows.slice().sort((a,b)=>postedTime(b.it)-postedTime(a.it));
   const urgent=rows.filter(isUrgent).length;
-  $("res-sub").textContent=`目前顯示 ${rows.length} 則公告${urgent?`，其中 ${urgent} 則 7 天內截止`:""}；先用卡片快速掃讀，再到完整表格比較所有條件。`;
+  const nextDue=mark==="plan"?rows.find(r=>r.days!==null&&r.days>=0):null;
+  $("res-sub").textContent=`目前顯示 ${rows.length} 則公告${urgent?`，其中 ${urgent} 則 7 天內截止`:""}；先用卡片快速掃讀，再到完整表格比較所有條件。`+(nextDue?`　最近截止：${nextDue.it.deadline}（${daysText(nextDue)}）`:"");
   $("cards").innerHTML=rows.length?rows.map(card).join(""):`<div class="empty" style="grid-column:1/-1">這裡沒有公告。試著清除搜尋或放寬篩選，或改選「全部公告」重新分析。</div>`;
 }
 ["cq","sort","fdays","fway","famt"].forEach(i=>$(i).addEventListener("input",renderCards));
@@ -753,8 +767,9 @@ $("cards").addEventListener("click",e=>{
   const mb=e.target.closest("[data-mark]"),ic=e.target.closest("[data-ics]");
   if(mb){
     const {id,mark}=mb.dataset;
-    if(MARKS[id]===mark) delete MARKS[id]; else MARKS[id]=mark;
-    store.set("marks",JSON.stringify(MARKS));renderCards();
+    if(mark==="fav"){ if(STARS[id]) delete STARS[id]; else STARS[id]=1 }
+    else if(MARKS[id]===mark) delete MARKS[id]; else MARKS[id]=mark;
+    saveMarks();renderCards();
   }else if(ic){
     const r=ALL.find(x=>String(x.it.board_no)===ic.dataset.ics);
     if(r) download(`獎學金截止_${r.it.deadline_iso}.ics`,icsText(r.it),"text/calendar;charset=utf-8");
